@@ -1,5 +1,7 @@
 """Presentation helpers; no model or data transformations."""
 
+from html import escape
+
 import pandas as pd
 import streamlit as st
 
@@ -70,31 +72,44 @@ def input_panel(df):
     )
 
 
+def static_table_html(display, formats, best=None):
+    """Format display values without altering the underlying numerical data."""
+    header = ''.join(
+        f'<th scope="col">{escape(str(column))}</th>'
+        for column in display.columns
+    )
+    rows = []
+    for values in display.itertuples(index=False, name=None):
+        cells = []
+        for column, value in zip(display.columns, values):
+            text = (
+                formats[column].format(value)
+                if column in formats else str(value)
+            )
+            text = escape(text)
+            if best is not None and column in best and value == best[column]:
+                text = f'<strong>{text}</strong>'
+            cells.append(f'<td>{text}</td>')
+        rows.append('<tr>' + ''.join(cells) + '</tr>')
+    return (
+        '<table class="scientific-table"><thead><tr>' + header
+        + '</tr></thead><tbody>' + ''.join(rows) + '</tbody></table>'
+    )
+
+
 def performance_table(table):
     display = table[['model', *METRIC_LABELS]].rename(
         columns={'model': 'Model', **METRIC_LABELS}
     )
-
-    def emphasize(column):
-        if column.name == 'Model':
-            return [''] * len(column)
-        best = column.max() if column.name == 'R²' else column.min()
-        return [
-            (
-                'background-color: #F0F1F2; font-weight: 600'
-                if value == best else ''
-            )
-            for value in column
-        ]
-
     formats = {
         label: '{:.4f}' if metric == 'r2' else '{:.3f}'
         for metric, label in METRIC_LABELS.items()
     }
-    styled = display.style.apply(emphasize).format(formats)
-    st.dataframe(
-        styled, hide_index=True, width='stretch', row_height=28, height=215
-    )
+    best = {
+        label: display[label].max() if metric == 'r2' else display[label].min()
+        for metric, label in METRIC_LABELS.items()
+    }
+    st.html(static_table_html(display, formats, best))
 
 
 def modelling_data(df: pd.DataFrame) -> pd.DataFrame:
@@ -109,20 +124,14 @@ def modelling_csv(df: pd.DataFrame) -> str:
     return modelling_data(df).to_csv(index=False)
 
 
-def dataset_table(df, key='source_table'):
+def dataset_table(df):
     display = modelling_data(df)
-    config = {}
+    formats = {}
     for source, label in DATASET_COLUMNS.items():
         if source.endswith('_mm'):
-            number_format = '%.3f'
+            formats[label] = '{:.3f}'
         elif source == 'feed_g_min':
-            number_format = '%.1f'
+            formats[label] = '{:.1f}'
         else:
-            number_format = '%.0f'
-        config[label] = st.column_config.NumberColumn(
-            label, format=number_format
-        )
-    st.dataframe(
-        display, hide_index=True, width='stretch', height=430, row_height=28,
-        column_config=config, key=key,
-    )
+            formats[label] = '{:.0f}'
+    st.html(static_table_html(display, formats))

@@ -153,6 +153,9 @@ def main():
         values_match([250.0, 180.0, 30.0])
         report['checks'].append('Domain blocking and reset')
         tab('Model Evaluation')
+        assert page.locator('[data-testid=stDataFrame]').count() == 0
+        assert page.locator('.scientific-table tbody tr').count() == 6
+        assert page.get_by_role('heading', name='Model performance').is_visible()
         assert page.get_by_role('combobox').filter(visible=True).count() == 2
         assert (
             page.get_by_text(
@@ -187,6 +190,7 @@ def main():
                 exact=True,
             ).click()
         exported = pd.read_csv(event.value.path())
+        ready()
         expected_metrics = pd.read_csv(
             ROOT / 'results/model_metrics.csv'
         ).query("approach == 'A'").assign(
@@ -225,6 +229,8 @@ def main():
             'All four Process Analysis views and isolated numerical controls',
         )
         tab('Dataset')
+        assert page.locator('[data-testid=stDataFrame]').count() == 0
+        assert page.locator('.scientific-table tbody tr').count() == 32
         assert (
             page.get_by_text(
                 '32 observations | 3 inputs | 3 outputs',

@@ -1,6 +1,6 @@
 """Check controls, lazy sections and numerics against model APIs."""
 
-import json
+from html.parser import HTMLParser
 from io import StringIO
 
 import numpy as np
@@ -11,6 +11,44 @@ from src.models import make_model
 from src.prediction import best_rows
 from src.preprocessing import INPUTS, ROOT, TARGETS, load_dataset
 from src.ui import modelling_csv
+
+
+class TableParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.headers = []
+        self.rows = []
+        self.cell = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == 'tr':
+            self.row = []
+        if tag in ['th', 'td']:
+            self.cell = tag
+            self.text = ''
+
+    def handle_data(self, text):
+        if self.cell:
+            self.text += text
+
+    def handle_endtag(self, tag):
+        if tag == self.cell:
+            if tag == 'th':
+                self.headers.append(self.text)
+            else:
+                self.row.append(self.text)
+            self.cell = None
+        if tag == 'tr' and self.row:
+            self.rows.append(self.row)
+
+
+def rendered_table(app):
+    assert not app.dataframe
+    parser = TableParser()
+    html = next(element.proto.body for element in app.get('html')
+                if '<table class="scientific-table"' in element.proto.body)
+    parser.feed(html)
+    return parser.headers, parser.rows, html
 
 
 def navigate(app, label):
@@ -80,16 +118,16 @@ def test_interactive_dashboard():
         ),
     )
     navigate(app, 'Model Evaluation')
-    assert len(app.dataframe[0].value) == 6
-    assert (
-        list(app.dataframe[0].value.columns)
-        == ['Model', 'R²', 'MAE (mm)', 'RMSE (mm)']
+    headings, rows, html = rendered_table(app)
+    assert len(rows) == 6
+    assert headings == ['Model', 'R²', 'MAE (mm)', 'RMSE (mm)']
+    assert '<h3 class="table-heading">Model performance</h3>' in ''.join(
+        element.proto.body for element in app.get('html')
     )
-    assert app.dataframe[0].value['RMSE (mm)'].is_monotonic_increasing
+    assert html.count('<strong>') == 3
     assert (
         [h.value for h in app.subheader]
         == [
-            'Cross-validation',
             'Prediction accuracy',
             'Residuals',
         ]
@@ -124,7 +162,7 @@ def test_interactive_dashboard():
         )
         app.run()
         assert not app.exception and len(app.get('plotly_chart')) == 2
-        actual = app.dataframe[0].value
+        headings, actual, html = rendered_table(app)
         expected = pd.read_csv(ROOT / 'results/model_metrics.csv')
         expected = expected[
             (expected.output == list(TARGETS)[i % 3])
@@ -132,13 +170,12 @@ def test_interactive_dashboard():
         ].sort_values(
             'rmse_mm',
         )
-        assert actual['Model'].tolist() == expected.model.tolist()
-        np.testing.assert_allclose(
-            actual[['R²', 'MAE (mm)', 'RMSE (mm)']],
-            expected[['r2', 'mae_mm', 'rmse_mm']],
-            rtol=1e-12,
-            atol=1e-15,
-        )
+        expected_rows = [
+            [row.model, f'{row.r2:.4f}', f'{row.mae_mm:.3f}',
+             f'{row.rmse_mm:.3f}']
+            for row in expected.itertuples()
+        ]
+        assert actual == expected_rows
         current_diagnostics = [
             chart.proto.spec for chart in app.get('plotly_chart')[:2]
         ]
@@ -221,17 +258,16 @@ def test_interactive_dashboard():
         'Width (mm)',
         'Penetration depth (mm)',
     ]
-    table = app.dataframe[0].value
-    assert table.shape == (32, 6) and list(table.columns) == expected_columns
-    np.testing.assert_array_equal(
-        table.to_numpy(),
-        df[INPUTS + list(TARGETS.values())].to_numpy(),
-    )
-    config = json.loads(app.dataframe[0].proto.columns)
-    for label in expected_columns:
-        assert config[label]['type_config']['type'] == 'number'
-    for label in expected_columns[3:]:
-        assert config[label]['type_config']['format'] == '%.3f'
+    headings, rows, html = rendered_table(app)
+    assert headings == expected_columns and len(rows) == 32
+    expected_rows = [
+        [f'{row.power_W:.0f}', f'{row.speed_mm_min:.0f}',
+         f'{row.feed_g_min:.1f}', f'{row.height_synthetic_mm:.3f}',
+         f'{row.width_synthetic_mm:.3f}', f'{row.depth_synthetic_mm:.3f}']
+        for row in df.itertuples()
+    ]
+    assert rows == expected_rows
+    assert '<strong>' not in html
     assert not app.selectbox and (not app.code)
     assert any((m.value == '**Dataset**' for m in app.markdown))
     assert any(
@@ -242,7 +278,7 @@ def test_interactive_dashboard():
     )
     assert app.get('download_button')[0].proto.label == 'Download CSV'
     app.slider(key='filter_power_W').set_value((250.0, 300.0)).run()
-    assert len(app.dataframe[0].value) == 18
+    assert len(rendered_table(app)[1]) == 18
     navigate(app, 'Predictor')
     assert all(
         (

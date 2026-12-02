@@ -99,7 +99,7 @@ def evaluation_page(df, metrics, oof):
     model_name = model_column.selectbox(
         'Model', MODEL_NAMES, key='diagnostic_model'
     )
-    st.subheader('Cross-validation')
+    st.html('<h3 class="table-heading">Model performance</h3>')
     table = metrics[
         (metrics.output == output)
     ].sort_values('rmse_mm')
@@ -250,13 +250,6 @@ with st.container(key='shell'):
     st.html(
         '<header class="workspace-header"><h1>L-DED Geometry Predictor</h1>'
         '<span class="material">Ti-6Al-4V | Single track</span></header>'
-    )
-    st.html(
-        '<p class="source-note">Exploratory model | Estimated dataset '
-        '<a href="https://github.com/Vinamra2101/'
-        'lded-geometry-predictor/blob/codex/initial-project/'
-        'data/provenance.md" target="_blank" rel="noopener noreferrer">'
-        'Data and methodology</a></p>'
     )
     try:
         df = load_dataset()
