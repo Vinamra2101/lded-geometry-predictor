@@ -102,11 +102,13 @@ def analysis_page(df,models,domain):
         imp=importance_table(model,df,output).sort_values('mae_increase_mm',ascending=False)
         imp['input']=imp.input.map(INPUT_LABELS)
         fig=px.bar(imp,x='mae_increase_mm',y='input',error_x='std_mm',orientation='h',
-            color_discrete_sequence=['#66899F'],text='mae_increase_mm',
+            color_discrete_sequence=['#0072BD'],text='mae_increase_mm',
             labels={'input':'Process parameter','mae_increase_mm':'Increase in training MAE (mm)'})
         fig.update_yaxes(categoryorder='array',categoryarray=imp.input.tolist(),autorange='reversed')
         fig.update_xaxes(tickformat='.3f')
-        fig.update_traces(texttemplate='%{x:.3f}',textposition='auto',hovertemplate='%{y}<br>%{x:.3f} mm<extra></extra>')
+        fig.update_traces(error_x=dict(color='#000000',thickness=1),textfont_color='#000000',
+            insidetextfont_color='#000000',outsidetextfont_color='#000000',
+            texttemplate='%{x:.3f}',textposition='inside',insidetextanchor='start',hovertemplate='%{y}<br>%{x:.3f} mm<extra></extra>')
         plot(style(fig,None,350),'importance')
         st.caption('Training data · 20 permutations')
     else:

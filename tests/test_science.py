@@ -150,7 +150,7 @@ def test_evaluation_figures_preserve_held_out_values():
         assert residual.layout.shapes[0].line.dash=='dash'
         assert accuracy.layout.height==residual.layout.height
         for figure in [accuracy,residual]:
-            assert figure.data[0].marker.color=='#66899F'
+            assert figure.data[0].marker.color=='#0000FF'
             assert not figure.layout.showlegend and figure.layout.title.text is None
     for metric,label in [('r2','R²'),('mae_mm','MAE (mm)'),('rmse_mm','RMSE (mm)')]:
         figure=metric_bars(metrics,'Height',metric)
@@ -206,3 +206,55 @@ def test_analysis_slices_and_qualification(df):
     assert correlation.layout.coloraxis.cmin==-1 and correlation.layout.coloraxis.cmax==1
     assert correlation.layout.coloraxis.cmid==0
     assert correlation.layout.coloraxis.colorbar.title.text=='Pearson r'
+
+
+def test_scientific_graph_styling(df):
+    from src.visualization import PARULA, metric_bars, diagnostics, correlation_figure
+    from src.ui import PLOT_CONFIG
+    domain=DesignDomain(df)
+    model=make_model('GPR','A','Height').fit(df[INPUTS].to_numpy(),df[TARGETS['Height']])
+    section=cross_section(.4,1.5,.1)
+    assert section.data[0].fillcolor=='#D3D3D3'
+    assert section.data[1].fillcolor=='#0072BD'
+    assert section.data[2].fillcolor=='#D95319'
+    assert section.data[3].line.color=='#000000' and section.data[3].line.dash=='dash'
+    assert all(a.arrowcolor=='#000000' for a in section.layout.annotations if a.showarrow)
+    metrics=pd.read_csv(ROOT/'results/model_metrics.csv')
+    bars=metric_bars(metrics,'Height')
+    assert [t.marker.color for t in bars.data]==['#0000FF','#D62728']
+    assert all(t.marker.pattern.shape in (None,'') for t in bars.data)
+    accuracy,residual=diagnostics(pd.read_csv(ROOT/'results/predictions.csv'),'Height','A','GPR')
+    for fig in [accuracy,residual]:
+        assert fig.data[0].marker.color=='#0000FF'
+        assert fig.data[0].marker.size==6 and fig.data[0].marker.symbol=='circle'
+    assert accuracy.data[1].line.color=='#000000'
+    assert residual.layout.shapes[0].line.color=='#000000'
+    surface,contour=response_figures(df,model,domain,'Height',INPUTS[0],INPUTS[1],30,8)
+    for figure in [surface,contour]:
+        assert list(figure.data[0].colorscale)==[tuple(stop) for stop in PARULA]
+        assert figure.data[1].marker.color=='#000000'
+        assert figure.data[1].marker.line.color=='#FFFFFF'
+    line=sensitivity_figure(df,model,domain,INPUTS[0],df[INPUTS].median().to_numpy(),True,'Height')
+    assert line.data[-1].line.color=='#0000FF' and line.data[-1].line.width==2
+    assert line.data[-1].mode=='lines' and line.data[-1].connectgaps is False
+    assert line.data[1].fillcolor=='rgba(0,114,189,0.15)'
+    correlation=correlation_figure(df)
+    assert correlation.layout.coloraxis.colorscale==((0,'#0000FF'),(.5,'#FFFFFF'),(1,'#FF0000'))
+    assert len(correlation.layout.annotations)==36
+    expected=df[INPUTS+list(TARGETS.values())].corr().to_numpy().ravel()
+    assert [a.text for a in correlation.layout.annotations]==[f'{v:.2f}' for v in expected]
+    for value,annotation in zip(expected,correlation.layout.annotations):
+        rgb=np.array([1.,1.-value,1.-value]) if value>=0 else np.array([1.+value,1.+value,1.])
+        linear=np.where(rgb<=.04045,rgb/12.92,((rgb+.055)/1.055)**2.4)
+        luminance=linear @ np.array([.2126,.7152,.0722])
+        black_contrast=(luminance+.05)/.05
+        white_contrast=1.05/(luminance+.05)
+        assert annotation.font.color==('#000000' if black_contrast>=white_contrast else '#FFFFFF')
+    for figure in [section,bars,accuracy,residual,surface,contour,line,correlation]:
+        assert figure.layout.paper_bgcolor==figure.layout.plot_bgcolor=='#FFFFFF'
+        assert figure.layout.font.family=='Arial' and figure.layout.font.color=='#000000'
+        for axis in [figure.layout.xaxis,figure.layout.yaxis]:
+            assert axis.linecolor=='#000000' and axis.tickfont.size==11
+            if axis.title.text is not None: assert axis.title.font.size==12
+    assert PLOT_CONFIG['displaylogo'] is False
+    assert PLOT_CONFIG['toImageButtonOptions']['format']=='svg'

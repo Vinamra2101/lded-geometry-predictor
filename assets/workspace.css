@@ -63,3 +63,6 @@
  .st-key-results [data-testid="stCaptionContainer"] p{font-size:10px!important}
 }
 .st-key-shell [data-testid="stCaptionContainer"]{opacity:1!important;color:var(--muted)!important}
+
+/* Scientific figures have no decorative container treatment. */
+.st-key-shell [data-testid="stPlotlyChart"]{background:#FFFFFF;border:0;border-radius:0;box-shadow:none}
