@@ -14,4 +14,4 @@ Further scientific qualifications are in [methodology](../docs/methodology.md).
 
 The supplied CSV is retained without numerical or metadata edits. Its original `speed_mm_s` and `feed_mg_s` columns are preserved alongside `speed_mm_min` and `feed_g_min`. Validation enforces 1 mm/s = 60 mm/min and 1 mg/s = 0.06 g/min. The `*_initial_mm` columns are earlier reconstructed values, not independently verified measurements. No original measurement table or reconstruction code is available in the supplied materials.
 
-The source SHA-256 and before/after integrity evidence are recorded in [redesign_integrity.json](../results/redesign_integrity.json).
+The source SHA-256 is recorded in [run_metadata.json](../results/run_metadata.json).

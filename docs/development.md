@@ -23,7 +23,7 @@ python tests/browser_smoke.py --channel chrome
 
 For Streamlit Community Cloud, push this folder as the repository root, select `app.py` and Python 3.14. Dependency and theme configuration are included. See [official deployment instructions](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy). The public deployment is [L-DED Geometry Predictor](https://lded-geometry-predictor.streamlit.app/).
 
-The figure toolbar exports 1600 × 1000 SVGs. 2D charts retain vector lines and text; 3D surfaces are rasterized within SVG. Responsive screenshots and test evidence are indexed in the [design review](design-review.md) and [verification record](../results/verification.md).
+The figure toolbar exports 1600 × 1000 SVGs. 2D charts retain vector lines and text; 3D surfaces are rasterized within SVG.
 
 
 ## Reproduce results

@@ -1,4 +1,4 @@
-"""Real-browser regression, figure export and responsive screenshot capture."""
+"""Real-browser regression, figure export and responsive layout checks."""
 from pathlib import Path
 import argparse
 import json
@@ -18,8 +18,7 @@ def main():
     parser.add_argument('--channel',default=None)
     parser.add_argument('--url',default='http://127.0.0.1:8501')
     args=parser.parse_args()
-    shots=ROOT/'assets/screenshots';shots.mkdir(parents=True,exist_ok=True)
-    report={'screenshots':[],'checks':[],'javascript_errors':[]}
+    report={'checks':[],'javascript_errors':[]}
     df=load_dataset();winners=best_rows(pd.read_csv(ROOT/'results/model_metrics.csv'))
     models={r.output:make_model(r.model,r.approach,r.output).fit(df[INPUTS].to_numpy(),df[TARGETS[r.output]]) for _,r in winners.iterrows()}
     with sync_playwright() as p:
@@ -44,7 +43,6 @@ def main():
             expected=[f'{models[o].predict([values])[0]:.4f}' for o in TARGETS]
             assert shown==expected,(shown,expected)
         ready();values_match([df[c].median() for c in INPUTS])
-        report['rendered_typography']=page.locator('.workspace-header h1, [data-testid=stMetricValue] p, [data-testid=stCaptionContainer] p').evaluate_all("els=>els.slice(0,12).map(e=>({text:e.innerText,font:getComputedStyle(e).fontSize,color:getComputedStyle(e).color,opacity:getComputedStyle(e).opacity}))")
         for values in [(150,120,24),(300,240,36),(225,180,30)]:
             for label,value in zip(['Laser power (W)','Scan speed (mm/min)','Powder feed rate (g/min)'],values): numeric(label,value)
             values_match(values)
@@ -86,26 +84,18 @@ def main():
         download=event.value
         assert Path(download.path()).read_bytes()==(ROOT/'data/dataset.csv').read_bytes()
         report['checks'].append('Dataset filtering and byte-identical CSV download')
-        # Fresh browser contexts keep documentation screenshots at default settings.
+        # Fresh contexts check each viewport with default settings.
         for width,height in [(1440,900),(1920,1080),(1280,800),(390,844)]:
             context=browser.new_context(viewport={'width':width,'height':height},device_scale_factor=1)
             capture=context.new_page();capture.on('pageerror',lambda e:report['javascript_errors'].append(str(e)))
             capture.goto(args.url);capture.get_by_text('Predicted geometry',exact=True).wait_for(timeout=180000)
-            for label,name in [('Predictor','predictor'),('Model Evaluation','evaluation'),('Process Analysis','analysis'),('Dataset','dataset')]:
+            for label in ['Predictor','Model Evaluation','Process Analysis','Dataset']:
                 capture.get_by_role('tab',name=label,exact=True).click();capture.wait_for_timeout(700)
                 assert capture.locator('[data-testid=stException]').count()==0
                 header=capture.locator('.workspace-header').bounding_box()
                 assert header['y']>=0
                 shell=capture.locator('.st-key-shell').bounding_box()
                 assert shell['x']>=0 and shell['x']+shell['width']<=width+1
-                path=shots/f'{name}-{width}x{height}.png'
-                capture.screenshot(path=str(path));report['screenshots'].append(path.name)
-                if width==390:
-                    capture.locator('[data-testid=stMain]').evaluate('(el)=>el.scrollTop=el.scrollHeight')
-                    capture.wait_for_timeout(300)
-                    capture.screenshot(path=str(shots/f'{name}-mobile-detail.png'))
-                    report['screenshots'].append(f'{name}-mobile-detail.png')
-                    capture.locator('[data-testid=stMain]').evaluate('(el)=>el.scrollTop=0')
             context.close()
         report['checks'].append('All pages at 1440×900, 1920×1080, 1280×800 and 390×844; no workspace overflow')
         tab('Predictor')
@@ -118,7 +108,6 @@ def main():
         report['checks'].append('SVG figure export downloaded and inspected')
         assert not report['javascript_errors'],report['javascript_errors']
         browser.close()
-    (ROOT/'results/browser_verification.json').write_text(json.dumps(report,indent=2)+'\n')
     print(json.dumps(report,indent=2))
 
 if __name__=='__main__':main()
