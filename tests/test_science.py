@@ -1,260 +1,539 @@
 """Contracts for units, leakage, domain protection and executed outputs."""
-import hashlib
+
+from itertools import permutations
+
 import numpy as np
 import pandas as pd
 import pytest
 from sklearn.base import clone
-from sklearn.model_selection import cross_val_predict, LeaveOneOut
-from src.preprocessing import ROOT, load_dataset, INPUTS, TARGETS, data_hash
-from src.feature_engineering import ProcessFeatures
-from src.models import make_model, MODEL_NAMES
-from src.prediction import DesignDomain, predict_checked, predict_masked, best_rows
-from src.evaluation import score
-from src.visualization import response_figures, sensitivity_figure, cross_section
+from sklearn.model_selection import LeaveOneOut, cross_val_predict
+
 from src.analysis import shap_values
+from src.evaluation import score
+from src.feature_engineering import ProcessFeatures
+from src.models import MODEL_NAMES, make_model
+from src.prediction import (
+    DesignDomain, best_rows, predict_checked, predict_masked,
+)
+from src.preprocessing import INPUTS, ROOT, TARGETS, data_hash, load_dataset
+from src.ui import PLOT_CONFIG
+from src.visualization import (
+    PARULA, correlation_figure, cross_section, diagnostics,
+    metric_bars, response_figures, sensitivity_figure,
+)
 
 SOURCE_SHA = '1bd2ab8ed19257c3e3e6d1f230a91186565bc80272e4794ca9a24dabf6279e70'
 
+
 @pytest.fixture(scope='module')
-def df(): return load_dataset()
+def df():
+    return load_dataset()
 
 
 def test_source_unchanged(df):
-    assert data_hash()==SOURCE_SHA
-    assert len(df)==32
+    assert data_hash() == SOURCE_SHA
+    assert len(df) == 32
     assert df.provenance.str.contains('not measured').all()
-    np.testing.assert_allclose(df.speed_mm_min,df.speed_mm_s*60)
-    np.testing.assert_allclose(df.feed_g_min,df.feed_mg_s*.06)
+    np.testing.assert_allclose(df.speed_mm_min, df.speed_mm_s * 60)
+    np.testing.assert_allclose(df.feed_g_min, df.feed_mg_s * 0.06)
 
-@pytest.mark.parametrize('output',['Height','Width','Penetration'])
+
+@pytest.mark.parametrize('output', ['Height', 'Width', 'Penetration'])
 def test_descriptor_units(output):
-    p,v,f=200.,180.,30.
-    expected={'Height':p/v*f**.25,'Width':p/v**(1/3),'Penetration':p*v*f**(-.125)}
-    value=ProcessFeatures('B',output).fit_transform([[p,v,f]])
-    np.testing.assert_allclose(value,[[expected[output]]])
-    assert ProcessFeatures('A',output).fit_transform([[p,v,f]]).shape==(1,3)
+    p, v, f = (200.0, 180.0, 30.0)
+    expected = {
+        'Height': p / v * f ** 0.25,
+        'Width': p / v ** (1 / 3),
+        'Penetration': p * v * f ** (-0.125),
+    }
+    value = ProcessFeatures('B', output).fit_transform([[p, v, f]])
+    np.testing.assert_allclose(value, [[expected[output]]])
+    assert (
+        ProcessFeatures('A', output).fit_transform([[p, v, f]]).shape
+        == (1, 3)
+    )
 
-@pytest.mark.parametrize('name',MODEL_NAMES)
-@pytest.mark.parametrize('approach',['A','B'])
-def test_fold_local_preprocessing(df,name,approach):
-    X=df[INPUTS].to_numpy();y=df[TARGETS['Height']].to_numpy()
-    fit=make_model(name,approach,'Height').fit(X[:-1],y[:-1])
-    np.testing.assert_allclose(fit.transformer_.mean_,[y[:-1].mean()])
-    pipe=fit.regressor_
-    transformed=pipe[:-2].transform(X[:-1])
-    np.testing.assert_allclose(pipe['scale'].mean_,transformed.mean(axis=0))
-    # Holding the training fold fixed makes held-out target/input changes irrelevant.
-    altered_X=X.copy();altered_X[-1]=[1000,1000,1000]
-    altered_y=y.copy();altered_y[-1]=1000
-    again=clone(fit).fit(altered_X[:-1],altered_y[:-1])
-    np.testing.assert_allclose(fit.predict(X[-1:]),again.predict(X[-1:]))
-    if name=='GPR': assert pipe[-1].optimizer is None
+
+@pytest.mark.parametrize('name', MODEL_NAMES)
+@pytest.mark.parametrize('approach', ['A', 'B'])
+def test_fold_local_preprocessing(df, name, approach):
+    X = df[INPUTS].to_numpy()
+    y = df[TARGETS['Height']].to_numpy()
+    fit = make_model(name, approach, 'Height').fit(X[:-1], y[:-1])
+    np.testing.assert_allclose(fit.transformer_.mean_, [y[:-1].mean()])
+    pipe = fit.regressor_
+    transformed = pipe[:-2].transform(X[:-1])
+    np.testing.assert_allclose(
+        pipe['scale'].mean_,
+        transformed.mean(axis=0),
+    )
+    # Holding the training fold fixed isolates held-out changes.
+    altered_X = X.copy()
+    altered_X[-1] = [1000, 1000, 1000]
+    altered_y = y.copy()
+    altered_y[-1] = 1000
+    again = clone(fit).fit(altered_X[:-1], altered_y[:-1])
+    np.testing.assert_allclose(fit.predict(X[-1:]), again.predict(X[-1:]))
+    if name == 'GPR':
+        assert pipe[-1].optimizer is None
 
 
 def test_domain_and_nonphysical(df):
-    domain=DesignDomain(df)
-    X=df[INPUTS].to_numpy()
+    domain = DesignDomain(df)
+    X = df[INPUTS].to_numpy()
     assert domain.contains(X).all()
-    assert not domain.contains([[150,240,24]])[0]  # in bounding box, outside hull
-    assert not domain.contains([[301,180,30]])[0]
-    assert not domain.contains([[np.nan,180,30]])[0]
-    model=make_model('GPR','A','Height').fit(X,df[TARGETS['Height']])
-    with pytest.raises(ValueError,match='blocked'):
-        predict_checked(model,[[150,240,24]],domain)
-    assert np.isnan(predict_masked(model,[[150,240,24]],domain)).all()
-    for point in [X.min(axis=0),X.max(axis=0),np.median(X,axis=0)]:
-        assert predict_checked(model,[point],domain)[0]>0
+    # This point is inside the bounds but outside the sampled hull.
+    assert not domain.contains([[150, 240, 24]])[0]
+    assert not domain.contains([[301, 180, 30]])[0]
+    assert not domain.contains([[np.nan, 180, 30]])[0]
+    model = make_model('GPR', 'A', 'Height').fit(X, df[TARGETS['Height']])
+    with pytest.raises(ValueError, match='blocked'):
+        predict_checked(model, [[150, 240, 24]], domain)
+    assert np.isnan(predict_masked(model, [[150, 240, 24]], domain)).all()
+    for point in [X.min(axis=0), X.max(axis=0), np.median(X, axis=0)]:
+        assert predict_checked(model, [point], domain)[0] > 0
+
     class BadModel:
-        def predict(self,X): return np.full(len(X),-.2)
-    with pytest.raises(ValueError,match='nonphysical'):
-        predict_checked(BadModel(),[np.median(X,axis=0)],domain)
+        def predict(self, X):
+            return np.full(len(X), -0.2)
+    with pytest.raises(ValueError, match='nonphysical'):
+        predict_checked(BadModel(), [np.median(X, axis=0)], domain)
 
 
 def test_saved_oof_metrics(df):
-    m=pd.read_csv(ROOT/'results/model_metrics.csv')
-    p=pd.read_csv(ROOT/'results/predictions.csv')
-    assert len(m)==36 and len(p)==36*len(df)
-    for (a,o,n), rows in p.groupby(['approach','output','model']):
-        assert rows.original_row.is_unique and len(rows)==len(df)
-        expected=df.set_index('original_row').loc[rows.original_row,TARGETS[o]].to_numpy()
-        np.testing.assert_allclose(rows.reference_mm,expected)
-        actual=m[(m.approach==a)&(m.output==o)&(m.model==n)].iloc[0]
-        for key,value in score(rows.reference_mm,rows.predicted_mm).items():
-            assert actual[key]==pytest.approx(value)
-    # Independently reproduce one saved LOOCV prediction series through sklearn.
-    row=p[(p.approach=='B')&(p.output=='Width')&(p.model=='Linear Regression')]
-    pred=cross_val_predict(make_model('Linear Regression','B','Width'),df[INPUTS].to_numpy(),
-                          df[TARGETS['Width']].to_numpy(),cv=LeaveOneOut())
-    np.testing.assert_allclose(row.predicted_mm,pred)
-    for _,winner in best_rows(m).iterrows():
-        assert winner.rmse_mm==m[m.output==winner.output].rmse_mm.min()
+    m = pd.read_csv(ROOT / 'results/model_metrics.csv')
+    p = pd.read_csv(ROOT / 'results/predictions.csv')
+    assert len(m) == 36 and len(p) == 36 * len(df)
+    for (a, o, n), rows in p.groupby(['approach', 'output', 'model']):
+        assert rows.original_row.is_unique and len(rows) == len(df)
+        expected = df.set_index('original_row').loc[
+            rows.original_row, TARGETS[o]
+        ].to_numpy()
+        np.testing.assert_allclose(rows.reference_mm, expected)
+        actual = m[
+            (m.approach == a) & (m.output == o) & (m.model == n)
+        ].iloc[0]
+        for key, value in score(rows.reference_mm, rows.predicted_mm).items():
+            assert actual[key] == pytest.approx(value)
+    # Independently reproduce one saved series through sklearn.
+    row = p[
+        (p.approach == 'B') & (p.output == 'Width')
+        & (p.model == 'Linear Regression')
+    ]
+    pred = cross_val_predict(
+        make_model('Linear Regression', 'B', 'Width'),
+        df[INPUTS].to_numpy(),
+        df[TARGETS['Width']].to_numpy(),
+        cv=LeaveOneOut(),
+    )
+    np.testing.assert_allclose(row.predicted_mm, pred)
+    for _, winner in best_rows(m).iterrows():
+        assert winner.rmse_mm == m[m.output == winner.output].rmse_mm.min()
 
 
 def test_geometry_and_dynamic_plots(df):
-    domain=DesignDomain(df);X=df[INPUTS].to_numpy()
-    model=make_model('GPR','A','Height').fit(X,df[TARGETS['Height']])
-    mean,std=predict_masked(model,[np.median(X,axis=0)],domain,True)
-    pipe=model.regressor_
-    mu,sigma=pipe[-1].predict(pipe[:-1].transform([np.median(X,axis=0)]),return_std=True)
-    np.testing.assert_allclose(mean,mu*model.transformer_.scale_[0]+model.transformer_.mean_[0])
-    np.testing.assert_allclose(std,sigma*model.transformer_.scale_[0])
-    assert np.all(std>0)
-    s1,c1=response_figures(df,model,domain,'Height',INPUTS[0],INPUTS[1],24,12)
-    s2,c2=response_figures(df,model,domain,'Height',INPUTS[0],INPUTS[1],36,12)
-    assert not np.allclose(s1.data[0].z,s2.data[0].z,equal_nan=True)
-    assert not np.allclose(c1.data[0].z,c2.data[0].z,equal_nan=True)
-    f=cross_section(.4,1.5,.1)
-    assert f.layout.yaxis.scaleanchor=='x' and f.layout.yaxis.scaleratio==1
-    assert max(f.data[1].y)==pytest.approx(.4,rel=.001)
-    assert min(f.data[2].y)==pytest.approx(-.1,rel=.001)
-    assert [t.name for t in sorted(f.data,key=lambda t:t.legendrank)]==[
-        'Deposited track','Substrate','Penetration zone','Substrate surface']
-    labels=[a.text for a in f.layout.annotations if not a.showarrow]
-    assert labels==['Width 1.500 mm','Height<br>0.400 mm','Penetration<br>0.100 mm']
-    point=np.median(X,axis=0)
-    v,base=shap_values(model,df,point)
-    assert base+v.contribution_mm.sum()==pytest.approx(model.predict([point])[0])
+    domain = DesignDomain(df)
+    X = df[INPUTS].to_numpy()
+    model = make_model('GPR', 'A', 'Height').fit(X, df[TARGETS['Height']])
+    mean, std = predict_masked(model, [np.median(X, axis=0)], domain, True)
+    pipe = model.regressor_
+    mu, sigma = pipe[-1].predict(
+        pipe[:-1].transform([np.median(X, axis=0)]),
+        return_std=True,
+    )
+    np.testing.assert_allclose(
+        mean,
+        mu * model.transformer_.scale_[0] + model.transformer_.mean_[0],
+    )
+    np.testing.assert_allclose(std, sigma * model.transformer_.scale_[0])
+    assert np.all(std > 0)
+    s1, c1 = response_figures(
+        df,
+        model,
+        domain,
+        'Height',
+        INPUTS[0],
+        INPUTS[1],
+        24,
+        12,
+    )
+    s2, c2 = response_figures(
+        df,
+        model,
+        domain,
+        'Height',
+        INPUTS[0],
+        INPUTS[1],
+        36,
+        12,
+    )
+    assert not np.allclose(s1.data[0].z, s2.data[0].z, equal_nan=True)
+    assert not np.allclose(c1.data[0].z, c2.data[0].z, equal_nan=True)
+    f = cross_section(0.4, 1.5, 0.1)
+    assert f.layout.yaxis.scaleanchor == 'x' and f.layout.yaxis.scaleratio == 1
+    assert max(f.data[1].y) == pytest.approx(0.4, rel=0.001)
+    assert min(f.data[2].y) == pytest.approx(-0.1, rel=0.001)
+    assert (
+        [t.name for t in sorted(f.data, key=lambda t: t.legendrank)]
+        == [
+            'Deposited track',
+            'Substrate',
+            'Penetration zone',
+            'Substrate surface',
+        ]
+    )
+    labels = [a.text for a in f.layout.annotations if not a.showarrow]
+    assert (
+        labels
+        == [
+            'Width 1.500 mm',
+            'Height<br>0.400 mm',
+            'Penetration<br>0.100 mm',
+        ]
+    )
+    point = np.median(X, axis=0)
+    v, base = shap_values(model, df, point)
+    assert (
+        base + v.contribution_mm.sum()
+        == pytest.approx(model.predict([point])[0])
+    )
 
-@pytest.mark.parametrize('name',MODEL_NAMES)
-@pytest.mark.parametrize('approach',['A','B'])
-@pytest.mark.parametrize('output',list(TARGETS))
-def test_every_model_surface_and_sensitivity(df,name,approach,output):
-    X=df[INPUTS].to_numpy();domain=DesignDomain(df)
-    model=make_model(name,approach,output).fit(X,df[TARGETS[output]])
-    s,c=response_figures(df,model,domain,output,INPUTS[0],INPUTS[1],30,8)
-    assert np.isfinite(np.asarray(s.data[0].z,float)).any()
-    np.testing.assert_allclose(s.data[0].z,c.data[0].z,equal_nan=True)
-    sensitivity=sensitivity_figure(df,model,domain,INPUTS[0],np.median(X,axis=0),name=='GPR',output)
-    assert np.isfinite(np.asarray(sensitivity.data[-1].y,float)).any()
+
+@pytest.mark.parametrize('name', MODEL_NAMES)
+@pytest.mark.parametrize('approach', ['A', 'B'])
+@pytest.mark.parametrize('output', list(TARGETS))
+def test_every_model_surface_and_sensitivity(df, name, approach, output):
+    X = df[INPUTS].to_numpy()
+    domain = DesignDomain(df)
+    model = make_model(name, approach, output).fit(X, df[TARGETS[output]])
+    s, c = response_figures(
+        df,
+        model,
+        domain,
+        output,
+        INPUTS[0],
+        INPUTS[1],
+        30,
+        8,
+    )
+    assert np.isfinite(np.asarray(s.data[0].z, float)).any()
+    np.testing.assert_allclose(s.data[0].z, c.data[0].z, equal_nan=True)
+    sensitivity = sensitivity_figure(
+        df,
+        model,
+        domain,
+        INPUTS[0],
+        np.median(X, axis=0),
+        name == 'GPR',
+        output,
+    )
+    assert np.isfinite(np.asarray(sensitivity.data[-1].y, float)).any()
 
 
 def test_evaluation_figures_preserve_held_out_values():
-    from src.visualization import diagnostics, metric_bars
-    predictions=pd.read_csv(ROOT/'results/predictions.csv')
-    metrics=pd.read_csv(ROOT/'results/model_metrics.csv')
-    for output,approach,model in [('Height','A','Linear Regression'),('Width','B','SVR'),('Penetration','B','GPR')]:
-        expected=predictions[(predictions.output==output)&(predictions.approach==approach)&(predictions.model==model)]
-        accuracy,residual=diagnostics(predictions,output,approach,model)
-        np.testing.assert_array_equal(accuracy.data[0].x,expected.reference_mm)
-        np.testing.assert_array_equal(accuracy.data[0].y,expected.predicted_mm)
-        np.testing.assert_array_equal(residual.data[0].x,expected.predicted_mm)
-        np.testing.assert_array_equal(residual.data[0].y,expected.residual_mm)
-        assert accuracy.layout.xaxis.title.text=='Dataset values (mm)'
-        assert accuracy.layout.yaxis.title.text=='Predicted values (mm)'
-        assert residual.layout.xaxis.title.text=='Predicted values (mm)'
-        assert residual.layout.yaxis.title.text=='Residual (mm)'
-        assert accuracy.layout.yaxis.scaleanchor=='x' and accuracy.layout.yaxis.scaleratio==1
-        np.testing.assert_array_equal(accuracy.data[1].x,accuracy.data[1].y)
-        assert accuracy.data[1].line.dash=='dash'
-        assert residual.layout.shapes[0].y0==residual.layout.shapes[0].y1==0
-        assert residual.layout.shapes[0].line.dash=='dash'
-        assert accuracy.layout.height==residual.layout.height
-        for figure in [accuracy,residual]:
-            assert figure.data[0].marker.color=='#0000FF'
-            assert not figure.layout.showlegend and figure.layout.title.text is None
-    for metric,label in [('r2','R²'),('mae_mm','MAE (mm)'),('rmse_mm','RMSE (mm)')]:
-        figure=metric_bars(metrics,'Height',metric)
-        assert [trace.name for trace in figure.data]==['Raw inputs','Engineered features']
-        assert figure.layout.xaxis.title.text=='Model'
-        assert figure.layout.yaxis.title.text==label and figure.layout.title.text is None
-        for trace,approach in zip(figure.data,['A','B']):
-            expected=metrics[(metrics.output=='Height')&(metrics.approach==approach)].set_index('model').loc[list(trace.x)]
-            np.testing.assert_array_equal(trace.y,expected[metric])
+    predictions = pd.read_csv(ROOT / 'results/predictions.csv')
+    metrics = pd.read_csv(ROOT / 'results/model_metrics.csv')
+    for output, approach, model in [
+        ('Height', 'A', 'Linear Regression'),
+        ('Width', 'B', 'SVR'),
+        ('Penetration', 'B', 'GPR'),
+    ]:
+        expected = predictions[
+            (predictions.output == output)
+            & (predictions.approach == approach)
+            & (predictions.model == model)
+        ]
+        accuracy, residual = diagnostics(predictions, output, approach, model)
+        np.testing.assert_array_equal(
+            accuracy.data[0].x,
+            expected.reference_mm,
+        )
+        np.testing.assert_array_equal(
+            accuracy.data[0].y,
+            expected.predicted_mm,
+        )
+        np.testing.assert_array_equal(
+            residual.data[0].x,
+            expected.predicted_mm,
+        )
+        np.testing.assert_array_equal(
+            residual.data[0].y,
+            expected.residual_mm,
+        )
+        assert accuracy.layout.xaxis.title.text == 'Dataset values (mm)'
+        assert accuracy.layout.yaxis.title.text == 'Predicted values (mm)'
+        assert residual.layout.xaxis.title.text == 'Predicted values (mm)'
+        assert residual.layout.yaxis.title.text == 'Residual (mm)'
+        assert (
+            accuracy.layout.yaxis.scaleanchor == 'x'
+            and accuracy.layout.yaxis.scaleratio == 1
+        )
+        np.testing.assert_array_equal(
+            accuracy.data[1].x,
+            accuracy.data[1].y,
+        )
+        assert accuracy.data[1].line.dash == 'dash'
+        zero_line = residual.layout.shapes[0]
+        assert zero_line.y0 == zero_line.y1 == 0
+        assert residual.layout.shapes[0].line.dash == 'dash'
+        assert accuracy.layout.height == residual.layout.height
+        for figure in [accuracy, residual]:
+            assert figure.data[0].marker.color == '#0000FF'
+            assert (
+                not figure.layout.showlegend
+                and figure.layout.title.text is None
+            )
+    for metric, label in [
+        ('r2', 'R²'), ('mae_mm', 'MAE (mm)'), ('rmse_mm', 'RMSE (mm)')
+    ]:
+        figure = metric_bars(metrics, 'Height', metric)
+        assert (
+            [trace.name for trace in figure.data]
+            == ['Raw inputs', 'Engineered features']
+        )
+        assert figure.layout.xaxis.title.text == 'Model'
+        assert (
+            figure.layout.yaxis.title.text == label
+            and figure.layout.title.text is None
+        )
+        for trace, approach in zip(figure.data, ['A', 'B']):
+            expected = metrics[
+                (metrics.output == 'Height') & (metrics.approach == approach)
+            ].set_index(
+                'model',
+            ).loc[list(trace.x)]
+            np.testing.assert_array_equal(trace.y, expected[metric])
 
 
 def test_analysis_slices_and_qualification(df):
-    from itertools import permutations
-    from src.visualization import correlation_figure
-    domain=DesignDomain(df)
-    model=make_model('GPR','A','Height').fit(df[INPUTS].to_numpy(),df[TARGETS['Height']])
-    labels={'power_W':'Laser power (W)','speed_mm_min':'Scan speed (mm/min)','feed_g_min':'Powder feed rate (g/min)'}
-    for x,y in permutations(INPUTS,2):
-        fixed=next(c for c in INPUTS if c not in (x,y))
-        for value in [df[fixed].min(),df[fixed].median(),df[fixed].max(),float(df[fixed].min())+.123]:
-            surface,contour=response_figures(df,model,domain,'Height',x,y,value,8)
-            points=df[np.isclose(df[fixed],value,atol=1e-6,rtol=0)]
-            for figure in [surface,contour]:
-                np.testing.assert_array_equal(figure.data[1].x,points[x])
-                np.testing.assert_array_equal(figure.data[1].y,points[y])
-                assert figure.data[1].name=='Dataset points'
+    domain = DesignDomain(df)
+    model = make_model('GPR', 'A', 'Height').fit(
+        df[INPUTS].to_numpy(),
+        df[TARGETS['Height']],
+    )
+    labels = {
+        'power_W': 'Laser power (W)',
+        'speed_mm_min': 'Scan speed (mm/min)',
+        'feed_g_min': 'Powder feed rate (g/min)',
+    }
+    for x, y in permutations(INPUTS, 2):
+        fixed = next((c for c in INPUTS if c not in (x, y)))
+        for value in [
+            df[fixed].min(),
+            df[fixed].median(),
+            df[fixed].max(),
+            float(df[fixed].min()) + 0.123,
+        ]:
+            surface, contour = response_figures(
+                df, model, domain, 'Height', x, y, value, 8
+            )
+            points = df[np.isclose(df[fixed], value, atol=1e-06, rtol=0)]
+            for figure in [surface, contour]:
+                np.testing.assert_array_equal(figure.data[1].x, points[x])
+                np.testing.assert_array_equal(figure.data[1].y, points[y])
+                assert figure.data[1].name == 'Dataset points'
                 assert figure.layout.title.text is None
-            np.testing.assert_array_equal(surface.data[1].z,points[TARGETS['Height']])
-            np.testing.assert_allclose(surface.data[0].z,contour.data[0].z,equal_nan=True)
-            q=np.empty((64,3))
-            for j,c in enumerate(INPUTS):
-                q[:,j]=np.asarray(surface.data[0].x).ravel() if c==x else np.asarray(surface.data[0].y).ravel() if c==y else value
-            actual=np.asarray(surface.data[0].z).ravel()
+            np.testing.assert_array_equal(
+                surface.data[1].z,
+                points[TARGETS['Height']],
+            )
+            np.testing.assert_allclose(
+                surface.data[0].z,
+                contour.data[0].z,
+                equal_nan=True,
+            )
+            q = np.empty((64, 3))
+            for j, c in enumerate(INPUTS):
+                if c == x:
+                    q[:, j] = np.asarray(surface.data[0].x).ravel()
+                elif c == y:
+                    q[:, j] = np.asarray(surface.data[0].y).ravel()
+                else:
+                    q[:, j] = value
+            actual = np.asarray(surface.data[0].z).ravel()
             assert np.isnan(actual[~domain.contains(q)]).all()
-            assert surface.layout.scene.xaxis.title.text==labels[x]
-            assert contour.layout.yaxis.title.text==labels[y]
-            assert surface.layout.height==contour.layout.height
-            assert surface.data[0].cmin==contour.data[0].zmin
-            assert surface.data[0].cmax==contour.data[0].zmax
-    point=df[INPUTS].median().to_numpy()
-    line=sensitivity_figure(df,model,domain,INPUTS[0],point,True,'Height')
-    assert [t.name for t in line.data if t.showlegend is not False]==['Model uncertainty (±1.96σ)','Prediction']
-    q=np.tile(point,(100,1));q[:,0]=np.linspace(df[INPUTS[0]].min(),df[INPUTS[0]].max(),100)
-    mu,sd=predict_masked(model,q,domain,True)
-    np.testing.assert_allclose(line.data[-1].y,mu,equal_nan=True)
-    np.testing.assert_allclose(line.data[0].y,mu-1.96*sd,equal_nan=True)
-    np.testing.assert_allclose(line.data[1].y,mu+1.96*sd,equal_nan=True)
-    plain=sensitivity_figure(df,model,domain,INPUTS[0],point,False,'Height')
-    assert len(plain.data)==1 and plain.data[0].name=='Prediction'
-    correlation=correlation_figure(df)
-    np.testing.assert_array_equal(correlation.data[0].z,df[INPUTS+list(TARGETS.values())].corr())
-    assert list(correlation.data[0].x)==list(labels.values())+['Height (mm)','Width (mm)','Penetration depth (mm)']
-    assert correlation.layout.coloraxis.cmin==-1 and correlation.layout.coloraxis.cmax==1
-    assert correlation.layout.coloraxis.cmid==0
-    assert correlation.layout.coloraxis.colorbar.title.text=='Pearson r'
+            assert surface.layout.scene.xaxis.title.text == labels[x]
+            assert contour.layout.yaxis.title.text == labels[y]
+            assert surface.layout.height == contour.layout.height
+            assert surface.data[0].cmin == contour.data[0].zmin
+            assert surface.data[0].cmax == contour.data[0].zmax
+    point = df[INPUTS].median().to_numpy()
+    line = sensitivity_figure(
+        df,
+        model,
+        domain,
+        INPUTS[0],
+        point,
+        True,
+        'Height',
+    )
+    assert (
+        [t.name for t in line.data if t.showlegend is not False]
+        == ['Model uncertainty (±1.96σ)', 'Prediction']
+    )
+    q = np.tile(point, (100, 1))
+    q[:, 0] = np.linspace(df[INPUTS[0]].min(), df[INPUTS[0]].max(), 100)
+    mu, sd = predict_masked(model, q, domain, True)
+    np.testing.assert_allclose(line.data[-1].y, mu, equal_nan=True)
+    np.testing.assert_allclose(
+        line.data[0].y,
+        mu - 1.96 * sd,
+        equal_nan=True,
+    )
+    np.testing.assert_allclose(
+        line.data[1].y,
+        mu + 1.96 * sd,
+        equal_nan=True,
+    )
+    plain = sensitivity_figure(
+        df,
+        model,
+        domain,
+        INPUTS[0],
+        point,
+        False,
+        'Height',
+    )
+    assert len(plain.data) == 1 and plain.data[0].name == 'Prediction'
+    correlation = correlation_figure(df)
+    np.testing.assert_array_equal(
+        correlation.data[0].z,
+        df[INPUTS + list(TARGETS.values())].corr(),
+    )
+    assert (
+        list(correlation.data[0].x)
+        == list(labels.values()) + [
+            'Height (mm)', 'Width (mm)', 'Penetration depth (mm)'
+        ]
+    )
+    assert (
+        correlation.layout.coloraxis.cmin == -1
+        and correlation.layout.coloraxis.cmax == 1
+    )
+    assert correlation.layout.coloraxis.cmid == 0
+    assert correlation.layout.coloraxis.colorbar.title.text == 'Pearson r'
 
 
 def test_scientific_graph_styling(df):
-    from src.visualization import PARULA, metric_bars, diagnostics, correlation_figure
-    from src.ui import PLOT_CONFIG
-    domain=DesignDomain(df)
-    model=make_model('GPR','A','Height').fit(df[INPUTS].to_numpy(),df[TARGETS['Height']])
-    section=cross_section(.4,1.5,.1)
-    assert section.data[0].fillcolor=='#D3D3D3'
-    assert section.data[1].fillcolor=='#0072BD'
-    assert section.data[2].fillcolor=='#D95319'
-    assert section.data[3].line.color=='#000000' and section.data[3].line.dash=='dash'
-    assert all(a.arrowcolor=='#000000' for a in section.layout.annotations if a.showarrow)
-    metrics=pd.read_csv(ROOT/'results/model_metrics.csv')
-    bars=metric_bars(metrics,'Height')
-    assert [t.marker.color for t in bars.data]==['#0000FF','#D62728']
-    assert all(t.marker.pattern.shape in (None,'') for t in bars.data)
-    accuracy,residual=diagnostics(pd.read_csv(ROOT/'results/predictions.csv'),'Height','A','GPR')
-    for fig in [accuracy,residual]:
-        assert fig.data[0].marker.color=='#0000FF'
-        assert fig.data[0].marker.size==6 and fig.data[0].marker.symbol=='circle'
-    assert accuracy.data[1].line.color=='#000000'
-    assert residual.layout.shapes[0].line.color=='#000000'
-    surface,contour=response_figures(df,model,domain,'Height',INPUTS[0],INPUTS[1],30,8)
-    for figure in [surface,contour]:
-        assert list(figure.data[0].colorscale)==[tuple(stop) for stop in PARULA]
-        assert figure.data[1].marker.color=='#000000'
-        assert figure.data[1].marker.line.color=='#FFFFFF'
-    line=sensitivity_figure(df,model,domain,INPUTS[0],df[INPUTS].median().to_numpy(),True,'Height')
-    assert line.data[-1].line.color=='#0000FF' and line.data[-1].line.width==2
-    assert line.data[-1].mode=='lines' and line.data[-1].connectgaps is False
-    assert line.data[1].fillcolor=='rgba(0,114,189,0.15)'
-    correlation=correlation_figure(df)
-    assert correlation.layout.coloraxis.colorscale==((0,'#0000FF'),(.5,'#FFFFFF'),(1,'#FF0000'))
-    assert len(correlation.layout.annotations)==36
-    expected=df[INPUTS+list(TARGETS.values())].corr().to_numpy().ravel()
-    assert [a.text for a in correlation.layout.annotations]==[f'{v:.2f}' for v in expected]
-    for value,annotation in zip(expected,correlation.layout.annotations):
-        rgb=np.array([1.,1.-value,1.-value]) if value>=0 else np.array([1.+value,1.+value,1.])
-        linear=np.where(rgb<=.04045,rgb/12.92,((rgb+.055)/1.055)**2.4)
-        luminance=linear @ np.array([.2126,.7152,.0722])
-        black_contrast=(luminance+.05)/.05
-        white_contrast=1.05/(luminance+.05)
-        assert annotation.font.color==('#000000' if black_contrast>=white_contrast else '#FFFFFF')
-    for figure in [section,bars,accuracy,residual,surface,contour,line,correlation]:
-        assert figure.layout.paper_bgcolor==figure.layout.plot_bgcolor=='#FFFFFF'
-        assert figure.layout.font.family=='Arial' and figure.layout.font.color=='#000000'
-        for axis in [figure.layout.xaxis,figure.layout.yaxis]:
-            assert axis.linecolor=='#000000' and axis.tickfont.size==11
-            if axis.title.text is not None: assert axis.title.font.size==12
+    domain = DesignDomain(df)
+    model = make_model('GPR', 'A', 'Height').fit(
+        df[INPUTS].to_numpy(),
+        df[TARGETS['Height']],
+    )
+    section = cross_section(0.4, 1.5, 0.1)
+    assert section.data[0].fillcolor == '#D3D3D3'
+    assert section.data[1].fillcolor == '#0072BD'
+    assert section.data[2].fillcolor == '#D95319'
+    assert (
+        section.data[3].line.color == '#000000'
+        and section.data[3].line.dash == 'dash'
+    )
+    assert all(
+        (
+            a.arrowcolor == '#000000'
+            for a in section.layout.annotations if a.showarrow
+        ),
+    )
+    metrics = pd.read_csv(ROOT / 'results/model_metrics.csv')
+    bars = metric_bars(metrics, 'Height')
+    assert [t.marker.color for t in bars.data] == ['#0000FF', '#D62728']
+    assert all((t.marker.pattern.shape in (None, '') for t in bars.data))
+    accuracy, residual = diagnostics(
+        pd.read_csv(ROOT / 'results/predictions.csv'),
+        'Height',
+        'A',
+        'GPR',
+    )
+    for fig in [accuracy, residual]:
+        assert fig.data[0].marker.color == '#0000FF'
+        assert (
+            fig.data[0].marker.size == 6
+            and fig.data[0].marker.symbol == 'circle'
+        )
+    assert accuracy.data[1].line.color == '#000000'
+    assert residual.layout.shapes[0].line.color == '#000000'
+    surface, contour = response_figures(
+        df,
+        model,
+        domain,
+        'Height',
+        INPUTS[0],
+        INPUTS[1],
+        30,
+        8,
+    )
+    for figure in [surface, contour]:
+        assert (
+            list(figure.data[0].colorscale)
+            == [tuple(stop) for stop in PARULA]
+        )
+        assert figure.data[1].marker.color == '#000000'
+        assert figure.data[1].marker.line.color == '#FFFFFF'
+    line = sensitivity_figure(
+        df,
+        model,
+        domain,
+        INPUTS[0],
+        df[INPUTS].median().to_numpy(),
+        True,
+        'Height',
+    )
+    assert (
+        line.data[-1].line.color == '#0000FF'
+        and line.data[-1].line.width == 2
+    )
+    assert line.data[-1].mode == 'lines' and line.data[-1].connectgaps is False
+    assert line.data[1].fillcolor == 'rgba(0,114,189,0.15)'
+    correlation = correlation_figure(df)
+    assert (
+        correlation.layout.coloraxis.colorscale
+        == ((0, '#0000FF'), (0.5, '#FFFFFF'), (1, '#FF0000'))
+    )
+    assert len(correlation.layout.annotations) == 36
+    expected = df[INPUTS + list(TARGETS.values())].corr().to_numpy().ravel()
+    assert (
+        [a.text for a in correlation.layout.annotations]
+        == [f'{v:.2f}' for v in expected]
+    )
+    for value, annotation in zip(expected, correlation.layout.annotations):
+        if value >= 0:
+            rgb = np.array([1.0, 1.0 - value, 1.0 - value])
+        else:
+            rgb = np.array([1.0 + value, 1.0 + value, 1.0])
+        linear = np.where(
+            rgb <= 0.04045,
+            rgb / 12.92,
+            ((rgb + 0.055) / 1.055) ** 2.4,
+        )
+        luminance = linear @ np.array([0.2126, 0.7152, 0.0722])
+        black_contrast = (luminance + 0.05) / 0.05
+        white_contrast = 1.05 / (luminance + 0.05)
+        assert (
+            annotation.font.color
+            == ('#000000' if black_contrast >= white_contrast else '#FFFFFF')
+        )
+    for figure in [
+        section,
+        bars,
+        accuracy,
+        residual,
+        surface,
+        contour,
+        line,
+        correlation,
+    ]:
+        assert (
+            figure.layout.paper_bgcolor
+            == figure.layout.plot_bgcolor
+            == '#FFFFFF'
+        )
+        assert (
+            figure.layout.font.family == 'Arial'
+            and figure.layout.font.color == '#000000'
+        )
+        for axis in [figure.layout.xaxis, figure.layout.yaxis]:
+            assert axis.linecolor == '#000000' and axis.tickfont.size == 11
+            if axis.title.text is not None:
+                assert axis.title.font.size == 12
     assert PLOT_CONFIG['displaylogo'] is False
-    assert PLOT_CONFIG['toImageButtonOptions']['format']=='svg'
+    assert PLOT_CONFIG['toImageButtonOptions']['format'] == 'svg'
