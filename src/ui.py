@@ -66,7 +66,7 @@ def input_panel(df):
                 )
     st.button(
         'Reset', key='reset_inputs',
-        on_click=reset_parameters, width='stretch',
+        on_click=reset_parameters, width='content',
     )
 
 

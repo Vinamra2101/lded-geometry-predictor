@@ -267,11 +267,14 @@ def dataset_page(df):
 with st.container(key='shell'):
     st.html(
         '<header class="workspace-header"><h1>L-DED Geometry Predictor</h1>'
-        '<span class="material">Ti-6Al-4V · single track</span></header>'
+        '<span class="material">Ti-6Al-4V | Single track</span></header>'
     )
     st.html(
-        '<p class="source-note">Reconstructed, R²-calibrated targets. '
-        'Not measured geometry or independent experimental validation.</p>'
+        '<p class="source-note">Exploratory model | Estimated dataset '
+        '<a href="https://github.com/Vinamra2101/'
+        'lded-geometry-predictor/blob/codex/initial-project/'
+        'data/provenance.md" target="_blank" rel="noopener noreferrer">'
+        'Data and methodology</a></p>'
     )
     try:
         df = load_dataset()

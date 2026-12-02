@@ -70,9 +70,9 @@
 
 .source-note {
     font-size: 12px;
-    color: var(--warning);
+    color: var(--muted);
     margin: 0;
-    padding: 4px 0 0;
+    padding: 0;
 }
 
 .st-key-shell [data-testid="stVerticalBlock"] {
@@ -103,7 +103,6 @@
 
 .st-key-inputs {
     padding: 0 20px 0 0;
-    border-right: 1px solid var(--line);
 }
 
 .st-key-inputs [data-testid="stVerticalBlock"] {
@@ -120,8 +119,7 @@
 }
 
 .st-key-results {
-    border-bottom: 1px solid var(--line);
-    padding: 0 0 8px;
+    padding: 0 0 4px;
 }
 
 .st-key-results [data-testid="stMetric"] {
@@ -167,7 +165,7 @@
 .st-key-results [data-testid="stMetricValue"] p {
     font-size: 30px !important;
     line-height: 1.2;
-    color: var(--ink);
+    color: #000000;
     margin: 0;
 }
 
@@ -277,4 +275,27 @@
         font-size: 26px !important;
     }
 
+}
+
+.source-note a {
+    color: inherit;
+    margin-left: 16px;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+.st-key-shell > [data-testid="stVerticalBlock"] {
+    gap: 8px;
+}
+.st-key-inputs {
+    border: 0;
+}
+@media (max-width: 760px) {
+    .workspace-header {
+        flex-direction: row;
+        align-items: baseline;
+        gap: 8px;
+    }
+    .workspace-header h1 {font-size: 17px;}
+    .workspace-header .material {font-size: 11px;}
+    .source-note a {margin-left: 8px;}
 }

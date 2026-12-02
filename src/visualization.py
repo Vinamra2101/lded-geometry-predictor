@@ -69,77 +69,106 @@ def style(fig, title=None, height=360):
 def cross_section(height, width, depth):
     if min(height, width, depth) <= 0:
         raise ValueError('Positive geometry required for a cross-section.')
-    x = np.linspace(-width / 2, width / 2, 200)
+    x = np.sort(np.r_[np.linspace(-width / 2, width / 2, 200), 0.0])
     top = height * np.sqrt(np.maximum(0, 1 - (2 * x / width)**2))
     bottom = -depth * np.sqrt(np.maximum(0, 1 - (2 * x / width)**2))
     fig = go.Figure()
-    left = -width * 0.85
-    right = width * 0.85
+    left, right = -width * 0.85, width * 0.85
     base = -max(width * 0.25, depth * 1.7)
+    outline = dict(color='#000000', width=1)
     fig.add_trace(go.Scatter(
         x=[left, right, right, left, left], y=[0, 0, base, base, 0],
-        mode='lines', fill='toself', fillcolor='#D3D3D3',
-        line_color='#000000', name='Substrate', hoverinfo='skip',
+        mode='lines', fill='toself', fillcolor='#F2F2F2', line=dict(width=0),
+        fillpattern=dict(shape='/', fgcolor='#A0A0A0', size=7, solidity=0.08),
+        name='Substrate', hoverinfo='skip', legendrank=2,
     ))
-    for profile, name, color in [
-        (top, 'Deposited track', '#0072BD'),
-        (bottom, 'Penetration zone', '#D95319'),
+    for profile, name, color, pattern, rank in [
+        (top, 'Deposited track', '#D6D6D6', '', 0),
+        (bottom, 'Penetration zone', '#B8B8B8', '\\', 1),
     ]:
         fig.add_trace(go.Scatter(
-            x=np.r_[x, x[::-1]], y=np.r_[profile, np.zeros(len(x))],
-            mode='lines', fill='toself', fillcolor=color,
-            line_color=color, name=name,
-            hovertemplate=(
-                'x %{x:.3f} mm<br>z %{y:.3f} mm<extra>' + name + '</extra>'
+            x=x, y=profile,
+            mode='lines', fill='tozeroy', fillcolor=color, line=outline,
+            fillpattern=dict(
+                shape=pattern, fgcolor='#555555', size=7, solidity=0.08
             ),
+            name=name, hoverinfo='skip', legendrank=rank,
         ))
-    dimensions = [
-        (
-            -width / 2, height + width * 0.12,
-            width / 2, height + width * 0.12, f'Width {width:.3f} mm',
-        ),
-        (width * 0.66, 0, width * 0.66, height, f'Height<br>{height:.3f} mm'),
-        (
-            -width * 0.66, -depth, -width * 0.66, 0,
-            f'Penetration<br>{depth:.3f} mm',
-        ),
-    ]
-    for x0, y0, x1, y1, label in dimensions:
-        fig.add_annotation(
-            x=x1, y=y1, ax=x0, ay=y0, xref='x', yref='y', axref='x', ayref='y',
-            showarrow=True, arrowhead=2, startarrowhead=2,
-            arrowside='end+start', arrowcolor='#000000',
-        )
-        if y0 == y1:
-            vertical_shift = 13
-        else:
-            vertical_shift = 0 if x0 > 0 else -25
-        fig.add_annotation(
-            x=(x0 + x1) / 2, y=(y0 + y1) / 2, text=label, showarrow=False,
-            yshift=vertical_shift, xshift=20 if x0 == x1 and x0 > 0 else 0,
-            bgcolor='rgba(255,255,255,0.85)', font_size=11,
-        )
-    fig.update_xaxes(
-        title='Transverse position (mm)', range=[-width * 1.25, width * 1.25]
-    )
-    fig.update_yaxes(
-        title='Vertical position (mm)', scaleanchor='x', scaleratio=1,
-        range=[base * 1.3, height + width * 0.3],
-    )
     fig.add_trace(go.Scatter(
         x=[left, right], y=[0, 0], mode='lines',
         line=dict(color='#000000', width=1, dash='dash'),
-        name='Substrate surface', hoverinfo='skip',
+        name='Substrate surface', hoverinfo='skip', showlegend=False,
+        legendrank=3,
     ))
-    ranks = {
-        'Deposited track': 0, 'Substrate': 1,
-        'Penetration zone': 2, 'Substrate surface': 3,
-    }
-    for trace in fig.data:
-        trace.legendrank = ranks[trace.name]
-    style(fig, None, 345)
+
+    def line(x0, y0, x1, y1):
+        fig.add_shape(
+            type='line', x0=x0, y0=y0, x1=x1, y1=y1,
+            line=dict(color='#000000', width=0.8),
+        )
+
+    def arrow(x0, y0, x1, y1, double=False):
+        fig.add_annotation(
+            x=x1, y=y1, ax=x0, ay=y0, xref='x', yref='y',
+            axref='x', ayref='y', text='', showarrow=True,
+            arrowhead=2, startarrowhead=2 if double else 0,
+            arrowside='end+start' if double else 'end',
+            arrowsize=0.7, startarrowsize=0.7,
+            arrowwidth=0.8, arrowcolor='#000000', standoff=0,
+        )
+
+    def label(x_position, y_position, text, anchor='center', yshift=0):
+        fig.add_annotation(
+            x=x_position, y=y_position, text=text, showarrow=False,
+            xanchor=anchor, yshift=yshift,
+            font=dict(family='Arial', size=12, color='#000000'),
+        )
+
+    line(left, 0, left, base)
+    line(left, base, right, base)
+    line(right, base, right, 0)
+
+    width_level = height + width * 0.15
+    for boundary in [-width / 2, width / 2]:
+        line(boundary, 0, boundary, width_level + width * 0.035)
+    arrow(-width / 2, width_level, width / 2, width_level, double=True)
+    label(0, width_level, f'Width = {width:.3f} mm', yshift=14)
+
+    height_axis = width * 0.98
+    line(0, height, height_axis + width * 0.035, height)
+    line(width / 2, 0, height_axis + width * 0.035, 0)
+    arrow(height_axis, 0, height_axis, height, double=True)
+    label(height_axis + width * 0.055, height / 2,
+          f'Height = {height:.3f} mm', anchor='left')
+
+    depth_axis = -width * 0.98
+    line(-width / 2, 0, depth_axis - width * 0.035, 0)
+    line(0, -depth, depth_axis - width * 0.035, -depth)
+    line(depth_axis, -depth, depth_axis, 0)
+    # External arrows remain legible without stretching the penetration span.
+    arrow(depth_axis, width * 0.09, depth_axis, 0)
+    arrow(depth_axis, -depth - width * 0.09, depth_axis, -depth)
+    label(depth_axis - width * 0.055, -depth / 2,
+          f'Penetration = {depth:.3f} mm', anchor='right')
+
     fig.update_layout(
-        legend=dict(font_size=10), margin=dict(l=48, r=15, t=32, b=42)
+        template='plotly_white', height=330,
+        font=dict(family='Arial', size=12, color='#000000'),
+        paper_bgcolor='#FFFFFF', plot_bgcolor='#FFFFFF',
+        margin=dict(l=8, r=8, t=8, b=35),
+        legend=dict(
+            orientation='h', x=0.5, xanchor='center',
+            y=-0.02, yanchor='top', font_size=11, traceorder='normal',
+        ),
+    )
+    fig.update_xaxes(
+        visible=False, range=[-width * 1.95, width * 1.75],
+        fixedrange=True, constrain='domain',
+    )
+    fig.update_yaxes(
+        visible=False, scaleanchor='x', scaleratio=1, fixedrange=True,
+        range=[base - width * 0.08, height + width * 0.32],
+        constrain='domain',
     )
     return fig
 

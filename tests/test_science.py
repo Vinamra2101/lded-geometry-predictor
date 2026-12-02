@@ -177,8 +177,8 @@ def test_geometry_and_dynamic_plots(df):
         [t.name for t in sorted(f.data, key=lambda t: t.legendrank)]
         == [
             'Deposited track',
-            'Substrate',
             'Penetration zone',
+            'Substrate',
             'Substrate surface',
         ]
     )
@@ -186,9 +186,9 @@ def test_geometry_and_dynamic_plots(df):
     assert (
         labels
         == [
-            'Width 1.500 mm',
-            'Height<br>0.400 mm',
-            'Penetration<br>0.100 mm',
+            'Width = 1.500 mm',
+            'Height = 0.400 mm',
+            'Penetration = 0.100 mm',
         ]
     )
     point = np.median(X, axis=0)
@@ -421,9 +421,9 @@ def test_scientific_graph_styling(df):
         df[TARGETS['Height']],
     )
     section = cross_section(0.4, 1.5, 0.1)
-    assert section.data[0].fillcolor == '#D3D3D3'
-    assert section.data[1].fillcolor == '#0072BD'
-    assert section.data[2].fillcolor == '#D95319'
+    assert section.data[0].fillcolor == '#F2F2F2'
+    assert section.data[1].fillcolor == '#D6D6D6'
+    assert section.data[2].fillcolor == '#B8B8B8'
     assert (
         section.data[3].line.color == '#000000'
         and section.data[3].line.dash == 'dash'
@@ -532,8 +532,35 @@ def test_scientific_graph_styling(df):
             and figure.layout.font.color == '#000000'
         )
         for axis in [figure.layout.xaxis, figure.layout.yaxis]:
+            if figure is section:
+                assert axis.visible is False
+                continue
             assert axis.linecolor == '#000000' and axis.tickfont.size == 11
             if axis.title.text is not None:
                 assert axis.title.font.size == 12
     assert PLOT_CONFIG['displaylogo'] is False
     assert PLOT_CONFIG['toImageButtonOptions']['format'] == 'svg'
+
+
+@pytest.mark.parametrize('height,width,depth', [
+    (0.15949, 1.18944, 0.0377), (0.2892, 1.5985, 0.085),
+    (0.8, 2.2, 0.18),
+])
+def test_engineering_dimensions(height, width, depth):
+    figure = cross_section(height, width, depth)
+    assert max(figure.data[1].y) == height
+    assert min(figure.data[2].y) == -depth
+    assert set(figure.data[3].y) == {0}
+    arrows = [a for a in figure.layout.annotations if a.showarrow]
+    assert (arrows[0].ax, arrows[0].x) == (-width / 2, width / 2)
+    assert (arrows[1].ay, arrows[1].y) == (0, height)
+    assert arrows[2].y == 0 and arrows[3].y == -depth
+    assert figure.data[0].fillpattern.shape == '/'
+    assert figure.data[2].fillpattern.shape == '\\'
+    assert [trace.name for trace in sorted(
+        figure.data, key=lambda trace: trace.legendrank or 0
+    ) if trace.showlegend is not False] == [
+        'Deposited track', 'Penetration zone', 'Substrate'
+    ]
+    assert all(annotation.bgcolor is None
+               for annotation in figure.layout.annotations)
