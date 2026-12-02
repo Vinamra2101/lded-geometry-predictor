@@ -9,10 +9,11 @@ from src.prediction import DesignDomain, best_rows, predict_checked
 from src.preprocessing import (
     INPUT_LABELS,
     INPUTS,
-    METRIC_LABELS,
     OUTPUT_LABELS,
     OUTPUT_NAMES,
     ROOT,
+    PROCESS_APPROACH,
+    PROCESS_APPROACH_LABEL,
     TARGETS,
     data_hash,
     load_dataset,
@@ -30,7 +31,6 @@ from src.visualization import (
     cross_section,
     diagnostics,
     importance_figure,
-    metric_bars,
     response_figures,
     sensitivity_figure,
 )
@@ -56,7 +56,7 @@ def predictor(df, metrics, models, domain):
 
     point = [st.session_state.parameters[parameter] for parameter in INPUTS]
     valid = bool(domain.contains([point])[0])
-    winners = best_rows(metrics)
+    winners = best_rows(metrics[metrics.approach == PROCESS_APPROACH])
     result = {}
     with geometry_column:
         st.subheader('Predicted geometry')
@@ -90,29 +90,23 @@ def predictor(df, metrics, models, domain):
 
 
 def evaluation_page(df, metrics, oof):
-    output_column, feature_column, model_column = st.columns(3)
+    output_column, model_column = st.columns(2)
+    metrics = metrics[metrics.approach == PROCESS_APPROACH]
     output = output_column.selectbox(
         'Output', list(TARGETS),
         format_func=OUTPUT_NAMES.get, key='performance_output',
     )
-    approach = feature_column.selectbox(
-        'Features', ['A', 'B'],
-        format_func=lambda value: (
-            'Raw inputs' if value == 'A' else 'Engineered features'
-        ),
-        key='performance_approach',
-    )
     model_name = model_column.selectbox(
         'Model', MODEL_NAMES, key='diagnostic_model'
     )
-    st.subheader('Leave-one-out cross-validation')
+    st.subheader('Cross-validation')
     table = metrics[
-        (metrics.output == output) & (metrics.approach == approach)
+        (metrics.output == output)
     ].sort_values('rmse_mm')
     performance_table(table)
     st.caption(f'{len(df)} held-out predictions per model.')
     accuracy_figure, residual_figure = diagnostics(
-        oof, output, approach, model_name
+        oof, output, PROCESS_APPROACH, model_name
     )
     accuracy_column, residual_column = st.columns(2)
     with accuracy_column:
@@ -121,20 +115,15 @@ def evaluation_page(df, metrics, oof):
     with residual_column:
         st.subheader('Residuals')
         plot(residual_figure, 'residual')
-    with st.expander('Feature comparison', expanded=False):
-        metric = st.selectbox(
-            'Metric', list(METRIC_LABELS),
-            format_func=METRIC_LABELS.get, key='comparison_metric',
-        )
-        plot(metric_bars(metrics, output, metric), 'feature_comparison')
     st.download_button(
-        'Download metrics', metrics.to_csv(index=False),
+        'Download metrics',
+        metrics.assign(approach=PROCESS_APPROACH_LABEL).to_csv(index=False),
         'model_metrics.csv', 'text/csv', key='metrics_csv',
     )
 
 
 def analysis_page(df, models, domain):
-    output_column, model_column, feature_column = st.columns(3)
+    output_column, model_column = st.columns(2)
     output = output_column.selectbox(
         'Output', list(TARGETS),
         format_func=OUTPUT_NAMES.get, key='surface_output',
@@ -142,14 +131,7 @@ def analysis_page(df, models, domain):
     model_name = model_column.selectbox(
         'Model', MODEL_NAMES, index=4, key='surface_model'
     )
-    approach = feature_column.selectbox(
-        'Features', ['A', 'B'],
-        format_func=lambda value: (
-            'Raw inputs' if value == 'A' else 'Engineered features'
-        ),
-        key='surface_approach',
-    )
-    model = models[(approach, output, model_name)]
+    model = models[(PROCESS_APPROACH, output, model_name)]
     section = st.radio(
         'Analysis',
         [

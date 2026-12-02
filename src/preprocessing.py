@@ -9,6 +9,8 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 DATA_PATH = ROOT / 'data' / 'dataset.csv'
 INPUTS = ['power_W', 'speed_mm_min', 'feed_g_min']
+PROCESS_APPROACH = 'A'
+PROCESS_APPROACH_LABEL = 'process parameters'
 TARGETS = {
     'Height': 'height_synthetic_mm',
     'Width': 'width_synthetic_mm',

@@ -21,7 +21,9 @@ def navigate(app, label):
 
 def test_interactive_dashboard():
     df = load_dataset()
-    winners = best_rows(pd.read_csv(ROOT / 'results/model_metrics.csv'))
+    winners = best_rows(pd.read_csv(ROOT / 'results/model_metrics.csv').query(
+        "approach == 'A'"
+    ))
     fitted = {}
     for _, winner in winners.iterrows():
         fitted[winner.output] = make_model(
@@ -87,7 +89,7 @@ def test_interactive_dashboard():
     assert (
         [h.value for h in app.subheader]
         == [
-            'Leave-one-out cross-validation',
+            'Cross-validation',
             'Prediction accuracy',
             'Residuals',
         ]
@@ -100,16 +102,8 @@ def test_interactive_dashboard():
         app.selectbox(key='performance_output').options
         == ['Height', 'Width', 'Penetration depth']
     )
-    assert (
-        app.selectbox(key='performance_approach').options
-        == ['Raw inputs', 'Engineered features']
-    )
-    assert app.selectbox(key='diagnostic_model').label == 'Model'
-    assert not app.radio
-    assert (
-        app.expander[0].label == 'Feature comparison'
-        and not app.expander[0].proto.expanded
-    )
+    assert [control.label for control in app.selectbox] == ['Output', 'Model']
+    assert not app.radio and not app.expander
     assert app.get('download_button')[0].proto.label == 'Download metrics'
     previous_diagnostics = [
         chart.proto.spec for chart in app.get('plotly_chart')[:2]
@@ -128,15 +122,13 @@ def test_interactive_dashboard():
         app.selectbox(key='performance_output').set_value(
             list(TARGETS)[i % 3],
         )
-        app.selectbox(key='performance_approach').set_value(
-            'A' if i % 2 else 'B',
-        ).run()
-        assert not app.exception and len(app.get('plotly_chart')) == 3
+        app.run()
+        assert not app.exception and len(app.get('plotly_chart')) == 2
         actual = app.dataframe[0].value
         expected = pd.read_csv(ROOT / 'results/model_metrics.csv')
         expected = expected[
             (expected.output == list(TARGETS)[i % 3])
-            & (expected.approach == ('A' if i % 2 else 'B'))
+            & (expected.approach == 'A')
         ].sort_values(
             'rmse_mm',
         )
@@ -150,28 +142,23 @@ def test_interactive_dashboard():
         current_diagnostics = [
             chart.proto.spec for chart in app.get('plotly_chart')[:2]
         ]
-        assert all(
-            (
-                before != after
-                for before, after in zip(
-                    previous_diagnostics, current_diagnostics
-                )
-            ),
-        )
+        if i > 0:
+            assert all(
+                (
+                    before != after
+                    for before, after in zip(
+                        previous_diagnostics, current_diagnostics
+                    )
+                ),
+            )
         previous_diagnostics = current_diagnostics
-    for metric in ['r2', 'mae_mm', 'rmse_mm']:
-        app.selectbox(key='comparison_metric').set_value(metric).run()
-        assert not app.exception and len(app.get('plotly_chart')) == 3
     navigate(app, 'Process Analysis')
     baseline = app.session_state['parameters'].copy()
     assert (
         app.selectbox(key='surface_output').options
         == ['Height', 'Width', 'Penetration depth']
     )
-    assert (
-        app.selectbox(key='surface_approach').options
-        == ['Raw inputs', 'Engineered features']
-    )
+    assert not any(control.label == 'Features' for control in app.selectbox)
     assert (
         app.radio(key='analysis_section').options
         == [
@@ -187,30 +174,28 @@ def test_interactive_dashboard():
         assert not app.exception and len(app.get('plotly_chart')) == 2
         assert app.selectbox(key='surface_y').value != c
     for output in TARGETS:
-        for approach in ['A', 'B']:
-            for name in [
-                'Linear Regression',
-                'Polynomial Regression',
-                'Random Forest',
-                'SVR',
-                'GPR',
-                'XGBoost',
+        for name in [
+            'Linear Regression',
+            'Polynomial Regression',
+            'Random Forest',
+            'SVR',
+            'GPR',
+            'XGBoost',
+        ]:
+            app.selectbox(key='surface_output').set_value(output)
+            app.selectbox(key='surface_model').set_value(name)
+            for section, count in [
+                ('Response surface', 2),
+                ('Sensitivity', 1),
+                ('Feature importance', 1),
+                ('Correlation', 1),
             ]:
-                app.selectbox(key='surface_output').set_value(output)
-                app.selectbox(key='surface_approach').set_value(approach)
-                app.selectbox(key='surface_model').set_value(name)
-                for section, count in [
-                    ('Response surface', 2),
-                    ('Sensitivity', 1),
-                    ('Feature importance', 1),
-                    ('Correlation', 1),
-                ]:
-                    app.radio(key='analysis_section').set_value(section).run()
-                    assert (
-                        not app.exception
-                        and len(app.get('plotly_chart')) == count
-                    )
-                    assert app.session_state['parameters'] == baseline
+                app.radio(key='analysis_section').set_value(section).run()
+                assert (
+                    not app.exception
+                    and len(app.get('plotly_chart')) == count
+                )
+                assert app.session_state['parameters'] == baseline
     app.radio(key='analysis_section').set_value('Sensitivity').run()
     for c in INPUTS:
         app.selectbox(key='sensitivity_axis').set_value(c).run()

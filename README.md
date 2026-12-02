@@ -16,11 +16,11 @@ Prediction of Ti-6Al-4V single-track geometry in laser directed energy depositio
 
 ## Model performance
 
-| Output            | Selected model    | Features   | R²     | MAE (mm) | RMSE (mm) |
-| ----------------- | ----------------- | ---------- | ------ | -------- | --------- |
-| Height            | GPR               | Engineered | 0.9470 | 0.033    | 0.044     |
-| Width             | Linear Regression | Raw        | 0.9679 | 0.035    | 0.041     |
-| Penetration depth | Linear Regression | Engineered | 0.9093 | 0.007    | 0.009     |
+| Output            | Selected model    | R²     | MAE (mm) | RMSE (mm) |
+| ----------------- | ----------------- | ------ | -------- | --------- |
+| Height            | XGBoost           | 0.9061 | 0.047    | 0.058     |
+| Width             | Linear Regression | 0.9679 | 0.035    | 0.041     |
+| Penetration depth | Random Forest     | 0.8699 | 0.008    | 0.011     |
 
 Leave-one-out cross-validation across 32 observations. These are exploratory modelling results, not independent experimental validation.
 
@@ -33,7 +33,7 @@ Leave-one-out cross-validation across 32 observations. These are exploratory mod
 - Gaussian Process Regression
 - XGBoost
 
-Models were evaluated using raw process parameters and output-specific engineered features. Model selection was based on the lowest cross-validation RMSE.
+Models were evaluated using process parameters. Model selection was based on the lowest cross-validation RMSE.
 
 ## Process analysis
 

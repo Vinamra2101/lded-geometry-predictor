@@ -37,7 +37,9 @@ def main():
     args = parser.parse_args()
     report = {'checks': [], 'javascript_errors': []}
     df = load_dataset()
-    winners = best_rows(pd.read_csv(ROOT / 'results/model_metrics.csv'))
+    winners = best_rows(pd.read_csv(ROOT / 'results/model_metrics.csv').query(
+        "approach == 'A'"
+    ))
     models = {}
     for _, winner in winners.iterrows():
         models[winner.output] = make_model(
@@ -151,7 +153,7 @@ def main():
         values_match([250.0, 180.0, 30.0])
         report['checks'].append('Domain blocking and reset')
         tab('Model Evaluation')
-        assert page.get_by_role('combobox').filter(visible=True).count() == 3
+        assert page.get_by_role('combobox').filter(visible=True).count() == 2
         assert (
             page.get_by_text(
                 '32 held-out predictions per model.',
@@ -165,8 +167,6 @@ def main():
             )
         for output in ['Height', 'Width', 'Penetration depth']:
             select('Output', output)
-        for features in ['Raw inputs', 'Engineered features']:
-            select('Features', features)
         for model in [
             'Linear Regression',
             'Polynomial Regression',
@@ -180,15 +180,6 @@ def main():
                 page.locator('[data-testid=stPlotlyChart]:visible').count()
                 == 2
             )
-        page.get_by_text('Feature comparison', exact=True).click()
-        ready()
-        page.locator('[data-testid=stMain]').evaluate(
-            '(element)=>element.scrollTop=element.scrollHeight',
-        )
-        ready()
-        for metric in ['R²', 'MAE (mm)', 'RMSE (mm)']:
-            select('Metric', metric)
-        assert page.locator('[data-testid=stPlotlyChart]:visible').count() == 3
         with page.expect_download() as event:
             page.get_by_role(
                 'button',
@@ -196,7 +187,11 @@ def main():
                 exact=True,
             ).click()
         exported = pd.read_csv(event.value.path())
-        expected_metrics = pd.read_csv(ROOT / 'results/model_metrics.csv')
+        expected_metrics = pd.read_csv(
+            ROOT / 'results/model_metrics.csv'
+        ).query("approach == 'A'").assign(
+            approach='process parameters'
+        ).reset_index(drop=True)
         pd.testing.assert_frame_equal(
             exported,
             expected_metrics,
@@ -204,8 +199,8 @@ def main():
             atol=1e-15,
         )
         report['checks'].append(
-            'Model Evaluation selectors, feature comparison '
-            'and complete metrics CSV',
+            'Model Evaluation selectors '
+            'and process parameters metrics CSV',
         )
         tab('Process Analysis')
         if args.update_analysis_screenshot:
@@ -215,7 +210,6 @@ def main():
             )
         select('Output', 'Penetration depth')
         select('Model', 'Random Forest')
-        select('Features', 'Engineered features')
         select('X-axis', 'Powder feed rate (g/min)')
         select('Y-axis', 'Laser power (W)')
         numeric('Fixed scan speed (mm/min)', 180)
