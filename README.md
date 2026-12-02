@@ -1,32 +1,30 @@
 # L-DED Geometry Predictor
 
-Machine learning-based prediction of single-track geometry in laser directed energy deposition of Ti-6Al-4V.
+Prediction of Ti-6Al-4V single-track geometry in laser directed energy deposition using machine learning.
 
+[**Open application**](https://lded-geometry-predictor.streamlit.app/)
 
-
-**[Open Interactive Application](https://lded-geometry-predictor.streamlit.app/)**
-
-
+![Predictor](assets/screenshots/predictor-1440x900.png)
 
 ## Process parameters
 
-| Input            | Unit   | Range   |
+| Parameter        | Unit   | Range   |
 | ---------------- | ------ | ------- |
 | Laser power      | W      | 150–300 |
-| Scanning speed   | mm/min | 120–240 |
+| Scan speed       | mm/min | 120–240 |
 | Powder feed rate | g/min  | 24–36   |
 
-## Predicted geometry
+## Model performance
 
-| Output            | Selected model              | R²     |
-| ----------------- | --------------------------- | ------ |
-| Track height      | Gaussian Process Regression | 0.9470 |
-| Track width       | Linear Regression           | 0.9679 |
-| Penetration depth | Linear Regression           | 0.9093 |
+| Output            | Selected model    | Features   | R²     | MAE (mm) | RMSE (mm) |
+| ----------------- | ----------------- | ---------- | ------ | -------- | --------- |
+| Height            | GPR               | Engineered | 0.9470 | 0.033    | 0.044     |
+| Width             | Linear Regression | Raw        | 0.9679 | 0.035    | 0.041     |
+| Penetration depth | Linear Regression | Engineered | 0.9093 | 0.007    | 0.009     |
+
+Leave-one-out cross-validation across 32 observations. These are exploratory modelling results, not independent experimental validation.
 
 ## Methodology
-
-Six regression models evaluated using Leave-One-Out Cross-Validation:
 
 - Linear Regression
 - Polynomial Regression
@@ -35,22 +33,19 @@ Six regression models evaluated using Leave-One-Out Cross-Validation:
 - Gaussian Process Regression
 - XGBoost
 
-Performance evaluated using R², MAE and RMSE on reconstructed reference data.
+Models were evaluated using raw process parameters and output-specific engineered features. Model selection was based on the lowest cross-validation RMSE.
 
 ## Process analysis
 
 - Interactive geometry prediction
-- Cross-sectional geometry visualisation
-- Model performance comparison
-- Response surfaces and contour plots
+- Response surfaces and contour maps
 - Parameter sensitivity
-- Feature importance
-- Prediction uncertainty
+- Predictive uncertainty
+- Permutation importance
+- Correlation analysis
 
 ## Technologies
 
-Python · Scikit-learn · XGBoost · NumPy · Pandas · Plotly · Streamlit
-
-
+Python · Scikit-learn · XGBoost · NumPy · Pandas · SciPy · Plotly · Streamlit
 
 [Data provenance and limitations](data/provenance.md)
