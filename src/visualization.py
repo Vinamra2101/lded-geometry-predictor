@@ -102,6 +102,8 @@ def diagnostics(predictions, output, approach, model=None):
 def response_figures(df, model, domain, output, x_name, y_name, fixed_value, resolution=35):
     if x_name==y_name:
         raise ValueError('Surface axes must differ.')
+    labels={'power_W':'Laser power (W)','speed_mm_min':'Scan speed (mm/min)','feed_g_min':'Powder feed rate (g/min)'}
+    geometry=('Penetration depth' if output=='Penetration' else output)+' (mm)'
     fixed=next(c for c in INPUTS if c not in (x_name,y_name))
     x=np.linspace(df[x_name].min(),df[x_name].max(),resolution)
     y=np.linspace(df[y_name].min(),df[y_name].max(),resolution)
@@ -110,46 +112,70 @@ def response_figures(df, model, domain, output, x_name, y_name, fixed_value, res
     for j,c in enumerate(INPUTS):
         query[:,j] = xx.ravel() if c==x_name else yy.ravel() if c==y_name else fixed_value
     zz=predict_masked(model,query,domain).reshape(xx.shape)
-    surface=go.Figure(go.Surface(x=xx,y=yy,z=zz,colorscale='Cividis',colorbar=dict(title=dict(text=output+' (mm)',side='right'),thickness=12,tickformat='.3f'),
-        name='Model slice',hovertemplate=f'{LABELS[x_name]}: %{{x:.2f}}<br>{LABELS[y_name]}: %{{y:.2f}}<br>{output}: %{{z:.4f}} mm<extra></extra>'))
-    # All source points retain their true measured/reconstructed z, with fixed input in hover.
-    surface.add_trace(go.Scatter3d(x=df[x_name],y=df[y_name],z=df[TARGETS[output]],mode='markers',
-        marker=dict(size=4,color='#94632D'),name='All supplied design points',customdata=df[[fixed,'original_row']],
-        hovertemplate='Source row %{customdata[1]}<br>Fixed input at point: %{customdata[0]}<br>Reference %{z:.4f} mm<extra></extra>'))
-    short={'power_W':'Power (W)','speed_mm_min':'V (mm/min)','feed_g_min':'F (g/min)'}
-    surface.update_layout(scene=dict(camera=dict(eye=dict(x=1.8,y=1.8,z=1.5)),domain=dict(x=[0,.94],y=[.12,1]),xaxis=dict(title=dict(text=short[x_name],font_size=11),tickfont_size=10),
-        yaxis=dict(title=dict(text=short[y_name],font_size=11),tickfont_size=10),
-        zaxis=dict(title=dict(text=f'{output} (mm)',font_size=11),tickfont_size=10)))
-    contour=go.Figure(go.Contour(x=x,y=y,z=zz,colorscale='Cividis',colorbar=dict(title=dict(text=output+' (mm)',side='right'),thickness=12,tickformat='.3f'),connectgaps=False,
-                                 contours=dict(showlabels=True)))
-    on_slice=np.isclose(df[fixed],fixed_value,atol=1e-6)
-    contour.add_trace(go.Scatter(x=df.loc[on_slice,x_name],y=df.loc[on_slice,y_name],mode='markers',
-        marker=dict(color='#94632D',size=7,line=dict(color='white',width=1)),name='Source points on slice'))
-    contour.update_xaxes(title=LABELS[x_name]); contour.update_yaxes(title=LABELS[y_name])
+    finite=zz[np.isfinite(zz)]
+    limits=dict(cmin=float(finite.min()),cmax=float(finite.max())) if finite.size else {}
+    colorbar=dict(title=dict(text=geometry,side='right'),thickness=12,tickformat='.3f')
+    surface=go.Figure(go.Surface(x=xx,y=yy,z=zz,colorscale='Cividis',colorbar=colorbar,
+        connectgaps=False,**limits,showlegend=False,
+        hovertemplate=labels[x_name]+': %{x:.2f}<br>'+labels[y_name]+': %{y:.2f}<br>'+geometry+': %{z:.3f}<extra></extra>'))
+    on_slice=np.isclose(df[fixed],fixed_value,atol=1e-6,rtol=0)
+    points=df.loc[on_slice]
+    surface.add_trace(go.Scatter3d(x=points[x_name],y=points[y_name],z=points[TARGETS[output]],mode='markers',
+        marker=dict(size=4,color='#94632D'),name='Dataset points',
+        hovertemplate=labels[x_name]+': %{x:.2f}<br>'+labels[y_name]+': %{y:.2f}<br>'+geometry+': %{z:.3f}<extra>Dataset points</extra>'))
+    surface.update_layout(scene=dict(camera=dict(eye=dict(x=1.8,y=1.8,z=1.5),center=dict(x=0,y=0,z=-.3)),domain=dict(x=[0,.94],y=[0,1]),
+        xaxis=dict(title=dict(text=labels[x_name],font_size=11),tickfont_size=10),
+        yaxis=dict(title=dict(text=labels[y_name],font_size=11),tickfont_size=10),
+        zaxis=dict(title=dict(text=geometry,font_size=11),tickfont_size=10,tickformat='.3f')))
+    contour=go.Figure(go.Contour(x=x,y=y,z=zz,colorscale='Cividis',colorbar=colorbar,
+        zmin=limits.get('cmin'),zmax=limits.get('cmax'),connectgaps=False,showlegend=False,
+        contours=dict(showlabels=True,labelformat='.3f'),
+        hovertemplate=labels[x_name]+': %{x:.2f}<br>'+labels[y_name]+': %{y:.2f}<br>'+geometry+': %{z:.3f}<extra></extra>'))
+    contour.add_trace(go.Scatter(x=points[x_name],y=points[y_name],mode='markers',
+        marker=dict(color='#94632D',size=7,line=dict(color='white',width=1)),name='Dataset points',
+        hovertemplate=labels[x_name]+': %{x:.2f}<br>'+labels[y_name]+': %{y:.2f}<extra>Dataset points</extra>'))
+    contour.update_xaxes(title=labels[x_name]); contour.update_yaxes(title=labels[y_name])
     for axis in ['xaxis','yaxis','zaxis']:
         surface.layout.scene[axis].update(backgroundcolor='white',gridcolor='#E9EBED',showbackground=False)
-    surface.update_layout(showlegend=False);contour.update_layout(showlegend=False)
-    return style(surface,None,390),style(contour,None,390)
+    for figure in [surface,contour]:
+        style(figure,None,390)
+        figure.update_layout(showlegend=True,legend=dict(y=-.18,yanchor='top'))
+    return surface,contour
 
 
-def sensitivity_figure(df, model, domain, axis, point, uncertainty=False):
+def sensitivity_figure(df, model, domain, axis, point, uncertainty=False, output=None):
     q=np.tile(np.asarray(point,float),(100,1))
     j=INPUTS.index(axis)
     q[:,j]=np.linspace(df[axis].min(),df[axis].max(),100)
     fig=go.Figure()
     if uncertainty:
         mu,sd=predict_masked(model,q,domain,True)
-        fig.add_trace(go.Scatter(x=np.r_[q[:,j],q[::-1,j]],y=np.r_[mu-1.96*sd,(mu+1.96*sd)[::-1]],
-            fill='toself',fillcolor='rgba(36,92,131,0.14)',line_color='rgba(0,0,0,0)',
-            name='GPR ±1.96σ',hoverinfo='skip'))
+        fig.add_trace(go.Scatter(x=q[:,j],y=mu-1.96*sd,mode='lines',line_width=0,
+            showlegend=False,hoverinfo='skip',connectgaps=False))
+        fig.add_trace(go.Scatter(x=q[:,j],y=mu+1.96*sd,mode='lines',fill='tonexty',
+            fillcolor='rgba(102,137,159,0.16)',line_width=0,
+            name='Model uncertainty (±1.96σ)',hoverinfo='skip',connectgaps=False,legendrank=1))
     else:
         mu=predict_masked(model,q,domain)
-    fig.add_trace(go.Scatter(x=q[:,j],y=mu,mode='lines',name='Prediction',line_color='#245C83'))
-    fig.update_xaxes(title=LABELS[axis]);fig.update_yaxes(title='Geometry (mm)')
+    fig.add_trace(go.Scatter(x=q[:,j],y=mu,mode='lines',name='Prediction',line_color='#66899F',
+        connectgaps=False,legendrank=0,hovertemplate='%{x:.2f}<br>%{y:.3f} mm<extra>Prediction</extra>'))
+    labels={'power_W':'Laser power (W)','speed_mm_min':'Scan speed (mm/min)','feed_g_min':'Powder feed rate (g/min)'}
+    fig.update_xaxes(title=labels[axis])
+    geometry=('Penetration depth' if output=='Penetration' else output)+' (mm)' if output else 'Geometry (mm)'
+    fig.update_yaxes(title=geometry,tickformat='.3f')
+    fig.update_layout(showlegend=True)
     return style(fig,None)
 
 
 def correlation_figure(df):
-    d=df[INPUTS+list(TARGETS.values())].rename(columns={**LABELS,**{v:k+' (mm)' for k,v in TARGETS.items()}})
-    fig=px.imshow(d.corr(),zmin=-1,zmax=1,color_continuous_scale='RdBu_r',text_auto='.2f',aspect='auto')
-    return style(fig,None,420)
+    labels={'power_W':'Laser power (W)','speed_mm_min':'Scan speed (mm/min)',
+        'feed_g_min':'Powder feed rate (g/min)','height_synthetic_mm':'Height (mm)',
+        'width_synthetic_mm':'Width (mm)','depth_synthetic_mm':'Penetration depth (mm)'}
+    d=df[INPUTS+list(TARGETS.values())].rename(columns=labels)
+    fig=px.imshow(d.corr(),zmin=-1,zmax=1,color_continuous_midpoint=0,
+        color_continuous_scale='RdBu_r',text_auto='.2f',aspect='auto')
+    style(fig,None,470)
+    fig.update_layout(coloraxis_colorbar=dict(title='Pearson r',thickness=12))
+    fig.update_xaxes(tickangle=-20,title=None)
+    fig.update_yaxes(title=None)
+    return fig

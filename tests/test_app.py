@@ -76,20 +76,39 @@ def test_interactive_dashboard():
         app.selectbox(key='comparison_metric').set_value(metric).run()
         assert not app.exception and len(app.get('plotly_chart'))==3
     navigate(app,'Process Analysis')
+    baseline=app.session_state['parameters'].copy()
+    assert app.selectbox(key='surface_output').options==['Height','Width','Penetration depth']
+    assert app.selectbox(key='surface_approach').options==['Raw inputs','Engineered features']
+    assert app.radio(key='analysis_section').options==['Response surface','Sensitivity','Feature importance','Correlation']
+    assert not app.slider
     for c in INPUTS:
         app.selectbox(key='surface_x').set_value(c).run()
         assert not app.exception and len(app.get('plotly_chart'))==2
+        assert app.selectbox(key='surface_y').value!=c
     for output in TARGETS:
-        app.selectbox(key='surface_output').set_value(output).run()
+        for approach in ['A','B']:
+            for name in ['Linear Regression','Polynomial Regression','Random Forest','SVR','GPR','XGBoost']:
+                app.selectbox(key='surface_output').set_value(output)
+                app.selectbox(key='surface_approach').set_value(approach)
+                app.selectbox(key='surface_model').set_value(name)
+                for section,count in [('Response surface',2),('Sensitivity',1),('Feature importance',1),('Correlation',1)]:
+                    app.radio(key='analysis_section').set_value(section).run()
+                    assert not app.exception and len(app.get('plotly_chart'))==count
+                    assert app.session_state['parameters']==baseline
+    app.radio(key='analysis_section').set_value('Sensitivity').run()
+    for c in INPUTS:
+        app.selectbox(key='sensitivity_axis').set_value(c).run()
         assert not app.exception
-    app.selectbox(key='surface_model').set_value('Random Forest').run()
-    app.selectbox(key='surface_approach').set_value('B').run()
-    for section in ['Sensitivity','GPR uncertainty','Importance','SHAP','Correlation']:
-        app.radio(key='analysis_section').set_value(section).run()
-        assert not app.exception and len(app.get('plotly_chart'))==1
-        if section in ['Sensitivity','GPR uncertainty']:
-            for c in INPUTS:
-                app.selectbox(key='sensitivity_axis').set_value(c).run();assert not app.exception
+        assert len(app.number_input)==2
+        for parameter in INPUTS:
+            if parameter!=c:
+                field=app.number_input(key='sensitivity_fixed_'+parameter)
+                if c==INPUTS[0]: assert field.value==baseline[parameter]
+                field.set_value(float(df[parameter].min()))
+        app.run()
+        assert not app.exception and app.session_state['parameters']==baseline
+    assert [h.value for h in app.subheader]==['Sensitivity']
+    assert not app.caption
     navigate(app,'Dataset')
     expected_columns=['Laser power (W)','Scan speed (mm/min)','Powder feed rate (g/min)',
                       'Height (mm)','Width (mm)','Penetration depth (mm)']

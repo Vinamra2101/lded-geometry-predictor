@@ -19,6 +19,7 @@ def main():
     parser.add_argument('--url',default='http://127.0.0.1:8501')
     parser.add_argument('--update-predictor-screenshot',action='store_true')
     parser.add_argument('--update-evaluation-screenshot',action='store_true')
+    parser.add_argument('--update-analysis-screenshot',action='store_true')
     args=parser.parse_args()
     report={'checks':[],'javascript_errors':[]}
     df=load_dataset();winners=best_rows(pd.read_csv(ROOT/'results/model_metrics.csv'))
@@ -90,15 +91,20 @@ def main():
         pd.testing.assert_frame_equal(exported,expected_metrics,rtol=1e-12,atol=1e-15)
         report['checks'].append('Model Evaluation selectors, feature comparison and complete metrics CSV')
         tab('Process Analysis')
-        select('Output','Penetration');select('Model','Random Forest');select('Features','Engineered feature (B)')
+        if args.update_analysis_screenshot:
+            page.wait_for_timeout(1500)  # Allow the WebGL surface to finish rendering.
+            page.screenshot(path=str(ROOT/'assets/screenshots/analysis-1440x900.png'))
+        select('Output','Penetration depth');select('Model','Random Forest');select('Features','Engineered features')
         select('X-axis','Powder feed rate (g/min)');select('Y-axis','Laser power (W)')
-        page.get_by_role('slider').first.focus()
-        page.get_by_role('slider').first.press('ArrowRight');ready()
-        for section in ['Sensitivity','GPR uncertainty','Importance','SHAP','Correlation']:
+        numeric('Fixed scan speed (mm/min)',180)
+        for section in ['Sensitivity','Feature importance','Correlation']:
             page.get_by_text(section,exact=True).click();ready()
-            if section in ['Sensitivity','GPR uncertainty']: select('Varying input','Powder feed rate (g/min)')
+            if section=='Sensitivity':
+                select('Varying parameter','Powder feed rate (g/min)')
+                numeric('Laser power (W)',275)
+                numeric('Scan speed (mm/min)',180)
             assert page.locator('[data-testid=stPlotlyChart]').count()==1
-        report['checks'].append('Evaluation controls and all six process analysis sections')
+        report['checks'].append('All four Process Analysis views and isolated numerical controls')
         tab('Dataset')
         assert page.get_by_text('32 observations | 3 inputs | 3 outputs',exact=True).count()==1
         assert page.get_by_role('combobox').count()==0

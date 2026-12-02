@@ -124,7 +124,7 @@ def test_every_model_surface_and_sensitivity(df,name,approach,output):
     s,c=response_figures(df,model,domain,output,INPUTS[0],INPUTS[1],30,8)
     assert np.isfinite(np.asarray(s.data[0].z,float)).any()
     np.testing.assert_allclose(s.data[0].z,c.data[0].z,equal_nan=True)
-    sensitivity=sensitivity_figure(df,model,domain,INPUTS[0],np.median(X,axis=0),name=='GPR')
+    sensitivity=sensitivity_figure(df,model,domain,INPUTS[0],np.median(X,axis=0),name=='GPR',output)
     assert np.isfinite(np.asarray(sensitivity.data[-1].y,float)).any()
 
 
@@ -160,3 +160,49 @@ def test_evaluation_figures_preserve_held_out_values():
         for trace,approach in zip(figure.data,['A','B']):
             expected=metrics[(metrics.output=='Height')&(metrics.approach==approach)].set_index('model').loc[list(trace.x)]
             np.testing.assert_array_equal(trace.y,expected[metric])
+
+
+def test_analysis_slices_and_qualification(df):
+    from itertools import permutations
+    from src.visualization import correlation_figure
+    domain=DesignDomain(df)
+    model=make_model('GPR','A','Height').fit(df[INPUTS].to_numpy(),df[TARGETS['Height']])
+    labels={'power_W':'Laser power (W)','speed_mm_min':'Scan speed (mm/min)','feed_g_min':'Powder feed rate (g/min)'}
+    for x,y in permutations(INPUTS,2):
+        fixed=next(c for c in INPUTS if c not in (x,y))
+        for value in [df[fixed].min(),df[fixed].median(),df[fixed].max(),float(df[fixed].min())+.123]:
+            surface,contour=response_figures(df,model,domain,'Height',x,y,value,8)
+            points=df[np.isclose(df[fixed],value,atol=1e-6,rtol=0)]
+            for figure in [surface,contour]:
+                np.testing.assert_array_equal(figure.data[1].x,points[x])
+                np.testing.assert_array_equal(figure.data[1].y,points[y])
+                assert figure.data[1].name=='Dataset points'
+                assert figure.layout.title.text is None
+            np.testing.assert_array_equal(surface.data[1].z,points[TARGETS['Height']])
+            np.testing.assert_allclose(surface.data[0].z,contour.data[0].z,equal_nan=True)
+            q=np.empty((64,3))
+            for j,c in enumerate(INPUTS):
+                q[:,j]=np.asarray(surface.data[0].x).ravel() if c==x else np.asarray(surface.data[0].y).ravel() if c==y else value
+            actual=np.asarray(surface.data[0].z).ravel()
+            assert np.isnan(actual[~domain.contains(q)]).all()
+            assert surface.layout.scene.xaxis.title.text==labels[x]
+            assert contour.layout.yaxis.title.text==labels[y]
+            assert surface.layout.height==contour.layout.height
+            assert surface.data[0].cmin==contour.data[0].zmin
+            assert surface.data[0].cmax==contour.data[0].zmax
+    point=df[INPUTS].median().to_numpy()
+    line=sensitivity_figure(df,model,domain,INPUTS[0],point,True,'Height')
+    assert [t.name for t in line.data if t.showlegend is not False]==['Model uncertainty (±1.96σ)','Prediction']
+    q=np.tile(point,(100,1));q[:,0]=np.linspace(df[INPUTS[0]].min(),df[INPUTS[0]].max(),100)
+    mu,sd=predict_masked(model,q,domain,True)
+    np.testing.assert_allclose(line.data[-1].y,mu,equal_nan=True)
+    np.testing.assert_allclose(line.data[0].y,mu-1.96*sd,equal_nan=True)
+    np.testing.assert_allclose(line.data[1].y,mu+1.96*sd,equal_nan=True)
+    plain=sensitivity_figure(df,model,domain,INPUTS[0],point,False,'Height')
+    assert len(plain.data)==1 and plain.data[0].name=='Prediction'
+    correlation=correlation_figure(df)
+    np.testing.assert_array_equal(correlation.data[0].z,df[INPUTS+list(TARGETS.values())].corr())
+    assert list(correlation.data[0].x)==list(labels.values())+['Height (mm)','Width (mm)','Penetration depth (mm)']
+    assert correlation.layout.coloraxis.cmin==-1 and correlation.layout.coloraxis.cmax==1
+    assert correlation.layout.coloraxis.cmid==0
+    assert correlation.layout.coloraxis.colorbar.title.text=='Pearson r'

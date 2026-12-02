@@ -68,54 +68,50 @@ def evaluation_page(df,metrics,oof):
 
 def analysis_page(df,models,domain):
     a,b,c=st.columns(3)
-    output=a.selectbox('Output',list(TARGETS),key='surface_output')
-    uncertainty_selected=st.session_state.get('analysis_section')=='GPR uncertainty'
-    name=b.selectbox('Model',['GPR'] if uncertainty_selected else MODEL_NAMES,index=0 if uncertainty_selected else 4,key='surface_model',disabled=uncertainty_selected)
-    approach=c.selectbox('Features',['A','B'],format_func=lambda x:'Original inputs (A)' if x=='A' else 'Engineered feature (B)',key='surface_approach')
+    output=a.selectbox('Output',list(TARGETS),format_func=lambda value:'Penetration depth' if value=='Penetration' else value,key='surface_output')
+    name=b.selectbox('Model',MODEL_NAMES,index=4,key='surface_model')
+    approach=c.selectbox('Features',['A','B'],format_func=lambda value:'Raw inputs' if value=='A' else 'Engineered features',key='surface_approach')
     model=models[(approach,output,name)]
-    section=st.radio('Analysis',['Response & contour','Sensitivity','GPR uncertainty','Importance','SHAP','Correlation'],horizontal=True,key='analysis_section',label_visibility='collapsed')
+    section=st.radio('Analysis',['Response surface','Sensitivity','Feature importance','Correlation'],horizontal=True,key='analysis_section',label_visibility='collapsed')
     point=[st.session_state.parameters[c] for c in INPUTS]
-    if section=='Response & contour':
+    if section=='Response surface':
         a,b,c=st.columns(3)
         x_name=a.selectbox('X-axis',INPUTS,format_func=INPUT_LABELS.get,key='surface_x')
         y_name=b.selectbox('Y-axis',[v for v in INPUTS if v!=x_name],format_func=INPUT_LABELS.get,key='surface_y')
         fixed=next(v for v in INPUTS if v not in [x_name,y_name])
-        fixed_value=c.slider('Fixed '+INPUT_LABELS[fixed],float(df[fixed].min()),float(df[fixed].max()),float(df[fixed].median()),key='fixed_'+fixed)
+        fixed_value=c.number_input('Fixed '+INPUT_LABELS[fixed][0].lower()+INPUT_LABELS[fixed][1:],
+            min_value=float(df[fixed].min()),max_value=float(df[fixed].max()),
+            value=float(st.session_state.parameters[fixed]),step=.1 if fixed=='feed_g_min' else 1.,
+            key='fixed_'+fixed)
         surface,contour=response_figures(df,model,domain,output,x_name,y_name,fixed_value)
         a,b=st.columns(2)
         with a: st.subheader('Response surface');plot(surface,'surface')
-        with b: st.subheader('Contour');plot(contour,'contour')
-        st.caption('3D markers: all reference rows; their fixed parameter may differ from the slice. Contour markers: rows on this slice. Unsupported or nonpositive predictions are blank.')
-    elif section in ['Sensitivity','GPR uncertainty']:
-        axis=st.selectbox('Varying input',INPUTS,format_func=INPUT_LABELS.get,key='sensitivity_axis')
-        uncertainty=section=='GPR uncertainty'
-        if uncertainty:
-            model=models[(approach,output,'GPR')]
-        plot(sensitivity_figure(df,model,domain,axis,point,uncertainty),'sensitivity')
-        fixed_text=' · '.join(f'{INPUT_LABELS[c]} = {point[INPUTS.index(c)]:g}' for c in INPUTS if c!=axis)
-        st.caption('Fixed: '+fixed_text+'. Set the baseline in Predictor.')
-        if uncertainty:
-            st.caption('±1.96 predictive σ in mm, including assumed kernel noise. Model-conditional uncertainty; experimental coverage is unverified.')
-    elif section=='Importance':
-        imp=importance_table(model,df,output)
+        with b: st.subheader('Contour map');plot(contour,'contour')
+    elif section=='Sensitivity':
+        a,b,c=st.columns(3)
+        axis=a.selectbox('Varying parameter',INPUTS,format_func=INPUT_LABELS.get,key='sensitivity_axis')
+        for column,parameter in zip([b,c],[v for v in INPUTS if v!=axis]):
+            point[INPUTS.index(parameter)]=column.number_input(INPUT_LABELS[parameter],
+                min_value=float(df[parameter].min()),max_value=float(df[parameter].max()),
+                value=float(st.session_state.parameters[parameter]),step=.1 if parameter=='feed_g_min' else 1.,
+                key='sensitivity_fixed_'+parameter)
+        st.subheader('Sensitivity')
+        plot(sensitivity_figure(df,model,domain,axis,point,name=='GPR',output),'sensitivity')
+    elif section=='Feature importance':
+        st.subheader('Permutation importance')
+        imp=importance_table(model,df,output).sort_values('mae_increase_mm',ascending=False)
         imp['input']=imp.input.map(INPUT_LABELS)
-        fig=px.bar(imp,x='mae_increase_mm',y='input',error_x='std_mm',orientation='h',color_discrete_sequence=['#245C83'],labels={'input':'Input','mae_increase_mm':'Increase in training MAE (mm)'})
+        fig=px.bar(imp,x='mae_increase_mm',y='input',error_x='std_mm',orientation='h',
+            color_discrete_sequence=['#66899F'],text='mae_increase_mm',
+            labels={'input':'Process parameter','mae_increase_mm':'Increase in training MAE (mm)'})
+        fig.update_yaxes(categoryorder='array',categoryarray=imp.input.tolist(),autorange='reversed')
+        fig.update_xaxes(tickformat='.3f')
+        fig.update_traces(texttemplate='%{x:.3f}',textposition='auto',hovertemplate='%{y}<br>%{x:.3f} mm<extra></extra>')
         plot(style(fig,None,350),'importance')
-        st.caption('Training-fit permutation importance · 20 shuffles. Exploratory, not validation or causal effect; shuffles may leave sampled support.')
-    elif section=='SHAP':
-        if not domain.contains([point])[0]:
-            st.error('Select supported inputs in Predictor before explaining the prediction.')
-        else:
-            values,base=shap_values(model,df,point)
-            values['input']=values.input.map(INPUT_LABELS)
-            fig=px.bar(values,x='contribution_mm',y='input',orientation='h',color_discrete_sequence=['#245C83'],labels={'input':'Input','contribution_mm':'Contribution to prediction (mm)'})
-            plot(style(fig,None,350),'shap_plot')
-            st.caption(f'Baseline {base:.4f} mm + contributions = {base+values.contribution_mm.sum():.4f} mm. Predictor inputs define this point.')
-            st.caption('Exact interventional SHAP · all 32 source rows as background. Masked combinations may leave sampled support; not causal attribution.')
+        st.caption('Training data · 20 permutations')
     else:
+        st.subheader('Correlation matrix')
         plot(correlation_figure(df),'correlations')
-        st.caption('Pearson correlation across supplied inputs and reconstructed geometry.')
-    st.caption('Figure toolbar: SVG export at 1600 × 1000. Surfaces are rasterized within SVG; 2D plots retain vector lines/text.')
 
 
 def dataset_page(df):
