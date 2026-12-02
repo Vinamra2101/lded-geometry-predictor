@@ -272,9 +272,7 @@ def test_interactive_dashboard():
     assert not app.markdown and not app.text and not app.subheader
     assert not app.slider and not app.expander and not app.get('popover')
     assert not app.get('download_button')
-    assert [caption.value for caption in app.caption] == [
-        'Geometry values include estimates.'
-    ]
+    assert not app.caption
     navigate(app, 'Predictor')
     assert all(
         (

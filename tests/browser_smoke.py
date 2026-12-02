@@ -253,9 +253,7 @@ def main():
         assert page.get_by_role(
             'button', name='Data provenance and limitations'
         ).count() == 0
-        assert page.locator('[data-testid=stCaptionContainer]').inner_text() == (
-            'Geometry values include estimates.'
-        )
+        assert page.locator('[data-testid=stCaptionContainer]').count() == 0
         assert page.locator('.scientific-table th, .scientific-table td').evaluate_all(
             'cells => cells.every(cell => getComputedStyle(cell).textAlign === "center")'
         )

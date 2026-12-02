@@ -207,7 +207,6 @@ def analysis_page(df, models, domain):
 
 def dataset_page(df):
     dataset_table(df)
-    st.caption('Geometry values include estimates.')
 
 
 with st.container(key='shell'):
