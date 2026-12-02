@@ -11,16 +11,9 @@ PREDICTOR_DEFAULTS = {
     'power_W': 250.0, 'speed_mm_min': 180.0, 'feed_g_min': 30.0,
 }
 PLOT_CONFIG = {
+    'displayModeBar': False,
     'displaylogo': False,
     'scrollZoom': False,
-    'modeBarButtonsToRemove': ['lasso2d', 'select2d'],
-    'toImageButtonOptions': {
-        'format': 'svg',
-        'filename': 'lded-figure',
-        'width': 1600,
-        'height': 1000,
-        'scale': 1,
-    },
 }
 
 

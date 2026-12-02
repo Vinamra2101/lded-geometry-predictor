@@ -142,7 +142,7 @@ def test_interactive_dashboard():
     )
     assert [control.label for control in app.selectbox] == ['Output', 'Model']
     assert not app.radio and not app.expander
-    assert app.get('download_button')[0].proto.label == 'Download metrics'
+    assert not app.get('download_button')
     previous_diagnostics = [
         chart.proto.spec for chart in app.get('plotly_chart')[:2]
     ]
@@ -269,16 +269,12 @@ def test_interactive_dashboard():
     assert rows == expected_rows
     assert '<strong>' not in html
     assert not app.selectbox and (not app.code)
-    assert any((m.value == '**Dataset**' for m in app.markdown))
-    assert any(
-        (
-            t.value == '32 observations | 3 inputs | 3 outputs'
-            for t in app.text
-        ),
-    )
-    assert app.get('download_button')[0].proto.label == 'Download CSV'
-    app.slider(key='filter_power_W').set_value((250.0, 300.0)).run()
-    assert len(rendered_table(app)[1]) == 18
+    assert not app.markdown and not app.text and not app.subheader
+    assert not app.slider and not app.expander and not app.get('popover')
+    assert not app.get('download_button')
+    assert [caption.value for caption in app.caption] == [
+        'Geometry values include estimates.'
+    ]
     navigate(app, 'Predictor')
     assert all(
         (

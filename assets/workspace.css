@@ -142,8 +142,8 @@
     padding: 8px 12px;
 }
 
-.st-key-shell [data-testid="stElementToolbar"] {
-    background: var(--workspace);
+.st-key-shell [data-testid="stElementContainer"]:has([data-testid="stPlotlyChart"]) [data-testid="stElementToolbar"] {
+    display: none !important;
 }
 
 /* Native app chrome is redundant inside this self-contained workspace. */

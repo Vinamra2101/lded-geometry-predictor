@@ -539,7 +539,7 @@ def test_scientific_graph_styling(df):
             if axis.title.text is not None:
                 assert axis.title.font.size == 12
     assert PLOT_CONFIG['displaylogo'] is False
-    assert PLOT_CONFIG['toImageButtonOptions']['format'] == 'svg'
+    assert PLOT_CONFIG['displayModeBar'] is False
 
 
 @pytest.mark.parametrize('height,width,depth', [

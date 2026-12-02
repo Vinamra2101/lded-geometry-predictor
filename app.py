@@ -13,7 +13,6 @@ from src.preprocessing import (
     OUTPUT_NAMES,
     ROOT,
     PROCESS_APPROACH,
-    PROCESS_APPROACH_LABEL,
     TARGETS,
     data_hash,
     load_dataset,
@@ -22,7 +21,6 @@ from src.ui import (
     dataset_table,
     init_parameters,
     input_panel,
-    modelling_csv,
     performance_table,
     plot,
 )
@@ -115,11 +113,6 @@ def evaluation_page(df, metrics, oof):
     with residual_column:
         st.subheader('Residuals')
         plot(residual_figure, 'residual')
-    st.download_button(
-        'Download metrics',
-        metrics.assign(approach=PROCESS_APPROACH_LABEL).to_csv(index=False),
-        'model_metrics.csv', 'text/csv', key='metrics_csv',
-    )
 
 
 def analysis_page(df, models, domain):
@@ -213,37 +206,8 @@ def analysis_page(df, models, domain):
 
 
 def dataset_page(df):
-    st.markdown('**Dataset**')
-    st.text(f'{len(df)} observations | 3 inputs | 3 outputs')
-    filtered = df.copy()
-    with st.expander('Filter parameter ranges'):
-        for column, parameter in zip(st.columns(3), INPUTS):
-            lower, upper = column.slider(
-                INPUT_LABELS[parameter],
-                float(df[parameter].min()),
-                float(df[parameter].max()),
-                (float(df[parameter].min()), float(df[parameter].max())),
-                key='filter_' + parameter,
-            )
-            filtered = filtered[filtered[parameter].between(lower, upper)]
-    dataset_table(filtered)
-    if len(filtered) != len(df):
-        st.caption(f'{len(filtered)} of {len(df)} observations shown.')
-    st.download_button(
-        'Download CSV', modelling_csv(df),
-        'modelling_dataset.csv', 'text/csv', key='source_csv',
-        help='All observations and six modelling columns, '
-             'with full numerical precision.',
-    )
-    st.caption(
-        'Reconstructed reference data; '
-        'not independently measured experimental results.'
-    )
-    with st.popover('Data provenance and limitations'):
-        provenance = (ROOT / 'data/provenance.md').read_text()
-        st.markdown(
-            provenance.split('Further scientific qualifications', 1)[0].strip()
-        )
+    dataset_table(df)
+    st.caption('Geometry values include estimates.')
 
 
 with st.container(key='shell'):

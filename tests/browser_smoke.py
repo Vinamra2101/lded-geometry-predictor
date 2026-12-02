@@ -1,8 +1,7 @@
-"""Real-browser regression, figure export and responsive layout checks."""
+"""Real-browser regression, graph interaction and responsive layout checks."""
 
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -97,7 +96,17 @@ def main():
                 for output in TARGETS
             ]
             assert shown == expected, (shown, expected)
+
+        def graph_controls_hidden():
+            for chart in page.locator('[data-testid=stPlotlyChart]').all():
+                chart.hover()
+                assert chart.locator('.modebar:visible').count() == 0
+            assert page.locator(
+                '[data-testid=stElementToolbar]:visible'
+            ).count() == 0
+
         ready()
+        graph_controls_hidden()
         values_match([250.0, 180.0, 30.0])
         assert page.get_by_role('slider').count() == 0
         assert (
@@ -183,28 +192,13 @@ def main():
                 page.locator('[data-testid=stPlotlyChart]:visible').count()
                 == 2
             )
-        with page.expect_download() as event:
-            page.get_by_role(
-                'button',
-                name='Download metrics',
-                exact=True,
-            ).click()
-        exported = pd.read_csv(event.value.path())
-        ready()
-        expected_metrics = pd.read_csv(
-            ROOT / 'results/model_metrics.csv'
-        ).query("approach == 'A'").assign(
-            approach='process parameters'
-        ).reset_index(drop=True)
-        pd.testing.assert_frame_equal(
-            exported,
-            expected_metrics,
-            rtol=1e-12,
-            atol=1e-15,
-        )
+        assert page.get_by_role('button', name='Download metrics').count() == 0
+        graph_controls_hidden()
+        # Plotly receives pointer movement through its transparent drag layer.
+        page.locator('.scatterlayer .trace.scatter .point').first.hover(force=True)
+        page.locator('.hoverlayer .hovertext').first.wait_for(state='visible')
         report['checks'].append(
-            'Model Evaluation selectors '
-            'and process parameters metrics CSV',
+            'Model Evaluation selectors and numerical hover; no download',
         )
         tab('Process Analysis')
         if args.update_analysis_screenshot:
@@ -217,6 +211,22 @@ def main():
         select('X-axis', 'Powder feed rate (g/min)')
         select('Y-axis', 'Laser power (W)')
         numeric('Fixed scan speed (mm/min)', 180)
+        graph_controls_hidden()
+        surface = page.locator('.js-plotly-plot').first
+        camera_before = surface.evaluate(
+            'plot => JSON.stringify(plot._fullLayout.scene.camera)'
+        )
+        box = surface.bounding_box()
+        start_x = box['x'] + box['width'] * 0.45
+        start_y = box['y'] + box['height'] * 0.4
+        page.mouse.move(start_x, start_y)
+        page.mouse.down()
+        page.mouse.move(start_x + 60, start_y + 30, steps=12)
+        page.mouse.up()
+        page.wait_for_timeout(300)
+        assert surface.evaluate(
+            'plot => JSON.stringify(plot._fullLayout.scene.camera)'
+        ) != camera_before
         for section in ['Sensitivity', 'Feature importance', 'Correlation']:
             page.get_by_text(section, exact=True).click()
             ready()
@@ -225,69 +235,32 @@ def main():
                 numeric('Laser power (W)', 275)
                 numeric('Scan speed (mm/min)', 180)
             assert page.locator('[data-testid=stPlotlyChart]').count() == 1
+            graph_controls_hidden()
         report['checks'].append(
-            'All four Process Analysis views and isolated numerical controls',
+            'All four Process Analysis views; direct 3D rotation without toolbars',
         )
         tab('Dataset')
         assert page.locator('[data-testid=stDataFrame]').count() == 0
         assert page.locator('.scientific-table tbody tr').count() == 32
-        assert (
-            page.get_by_text(
-                '32 observations | 3 inputs | 3 outputs',
-                exact=True,
-            ).count()
-            == 1
-        )
+        assert page.get_by_text('Dataset', exact=True).count() == 1  # Tab only.
+        assert page.get_by_text(
+            '32 observations | 3 inputs | 3 outputs', exact=True
+        ).count() == 0
         assert page.get_by_role('combobox').count() == 0
-        page.get_by_text('Filter parameter ranges', exact=True).click()
-        ready()
-        page.get_by_role('slider').first.focus()
-        page.get_by_role('slider').first.press('ArrowRight')
-        ready()
-        assert (
-            'of 32 observations shown'
-            in page.get_by_text(
-                re.compile('of 32 observations shown')
-            ).inner_text()
+        assert page.get_by_role('slider').count() == 0
+        assert page.get_by_text('Filter parameter ranges', exact=True).count() == 0
+        assert page.get_by_role('button', name='Download CSV').count() == 0
+        assert page.get_by_role(
+            'button', name='Data provenance and limitations'
+        ).count() == 0
+        assert page.locator('[data-testid=stCaptionContainer]').inner_text() == (
+            'Geometry values include estimates.'
         )
-        with page.expect_download() as event:
-            page.get_by_role('button', name='Download CSV', exact=True).click()
-        download = event.value
-        exported = pd.read_csv(download.path())
-        assert (
-            list(exported.columns)
-            == [
-                'Laser power (W)',
-                'Scan speed (mm/min)',
-                'Powder feed rate (g/min)',
-                'Height (mm)',
-                'Width (mm)',
-                'Penetration depth (mm)',
-            ]
+        assert page.locator('.scientific-table th, .scientific-table td').evaluate_all(
+            'cells => cells.every(cell => getComputedStyle(cell).textAlign === "center")'
         )
-        pd.testing.assert_frame_equal(
-            exported.set_axis(INPUTS + list(TARGETS.values()), axis=1),
-            df[INPUTS + list(TARGETS.values())],
-            check_exact=True,
-        )
-        page.get_by_role(
-            'button',
-            name='Data provenance and limitations',
-            exact=True,
-        ).click()
-        ready()
-        assert (
-            page.get_by_text(
-                'Data provenance and limitations',
-                exact=True,
-            ).count()
-            >= 1
-        )
-        page.keyboard.press('Escape')
-        ready()
         report['checks'].append(
-            'Dataset filtering and six-column CSV '
-            'with full-precision training values',
+            'All 32 observations in a centred six-column table; no dataset controls',
         )
         viewports = [(1440, 900), (1920, 1080), (1280, 800), (390, 844)]
         for width, height in viewports:
@@ -327,17 +300,7 @@ def main():
             'no workspace overflow',
         )
         tab('Predictor')
-        chart = page.locator('[data-testid=stPlotlyChart]').first
-        chart.hover()
-        with page.expect_download() as event:
-            page.get_by_role(
-                'button', name='Download plot', exact=True
-            ).click()
-        downloaded = event.value
-        assert '<svg' in Path(downloaded.path()).read_text()[:1000]
-        report['checks'].append(
-            'SVG figure export downloaded and inspected',
-        )
+        graph_controls_hidden()
         assert not report['javascript_errors'], report['javascript_errors']
         browser.close()
     print(json.dumps(report, indent=2))
