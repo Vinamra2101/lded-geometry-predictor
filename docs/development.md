@@ -21,7 +21,7 @@ python tests/browser_smoke.py
 python tests/browser_smoke.py --channel chrome
 ```
 
-For Streamlit Community Cloud, push this folder as the repository root, select `app.py` and Python 3.14. Dependency and theme configuration are included. See [official deployment instructions](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy). Remote deployment has not been performed.
+For Streamlit Community Cloud, push this folder as the repository root, select `app.py` and Python 3.14. Dependency and theme configuration are included. See [official deployment instructions](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy). The public deployment is [L-DED Geometry Predictor](https://lded-geometry-predictor.streamlit.app/).
 
 The figure toolbar exports 1600 × 1000 SVGs. 2D charts retain vector lines and text; 3D surfaces are rasterized within SVG. Responsive screenshots and test evidence are indexed in the [design review](design-review.md) and [verification record](../results/verification.md).
 
@@ -42,8 +42,10 @@ Branch: `codex/initial-project`
 
 Entrypoint: `app.py`
 
-Python: `3.14`
+Python: `3.14` (Community Cloud provisioned Python 3.14.10)
 
 Dependency files: `requirements.txt` and `packages.txt`
 
 When deploying from the private repository, explicitly make the application public under Streamlit App settings → Sharing → This app is public and searchable. Keep the GitHub repository private. Verify the deployed app without an authenticated browser session before publishing its URL.
+
+Public access was verified after signing out of Streamlit: the predictor, dynamic input updates, model evaluation, response/contour plots and dataset rendered without an account prompt. The GitHub source repository remains private.
