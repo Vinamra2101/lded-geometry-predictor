@@ -48,26 +48,22 @@ def predictor(df,metrics,models,domain):
 
 
 def evaluation_page(df,metrics,oof):
-    a,b,c=st.columns([1,1,1.4])
-    output=a.selectbox('Output',list(TARGETS),key='performance_output')
-    approach=b.selectbox('Features',['A','B'],format_func=lambda x:'Original inputs (A)' if x=='A' else 'Engineered feature (B)',key='performance_approach')
-    name=c.selectbox('Diagnostic model',MODEL_NAMES,key='diagnostic_model')
-    st.subheader('Leave-one-out model comparison')
+    a,b,c=st.columns(3)
+    output=a.selectbox('Output',list(TARGETS),format_func=lambda value:'Penetration depth' if value=='Penetration' else value,key='performance_output')
+    approach=b.selectbox('Features',['A','B'],format_func=lambda value:'Raw inputs' if value=='A' else 'Engineered features',key='performance_approach')
+    name=c.selectbox('Model',MODEL_NAMES,key='diagnostic_model')
+    st.subheader('Leave-one-out cross-validation')
     table=metrics[(metrics.output==output)&(metrics.approach==approach)].sort_values('rmse_mm')
     performance_table(table)
-    st.caption(f'{len(df)} held-out predictions per model · shaded cells mark best values · errors in mm.')
-    view=st.radio('Evaluation view',['Parity & residuals','Feature comparison'],horizontal=True,key='evaluation_view',label_visibility='collapsed')
-    if view=='Parity & residuals':
-        p,r=diagnostics(oof,output,approach,name)
-        a,b=st.columns(2)
-        with a: st.subheader('Parity');plot(p,'parity')
-        with b: st.subheader('Residuals');plot(r,'residual')
-        st.caption(f'{name} · {output.lower()} · reference = supplied synthetic target. Residual = reference − LOOCV prediction.')
-    else:
-        metric=st.selectbox('Comparison metric',['r2','mae_mm','rmse_mm'],format_func={'r2':'R²','mae_mm':'MAE (mm)','rmse_mm':'RMSE (mm)'}.get,key='comparison_metric')
+    st.caption(f'{len(df)} held-out predictions per model.')
+    p,r=diagnostics(oof,output,approach,name)
+    a,b=st.columns(2)
+    with a: st.subheader('Prediction accuracy');plot(p,'parity')
+    with b: st.subheader('Residuals');plot(r,'residual')
+    with st.expander('Feature comparison',expanded=False):
+        metric=st.selectbox('Metric',['r2','mae_mm','rmse_mm'],format_func={'r2':'R²','mae_mm':'MAE (mm)','rmse_mm':'RMSE (mm)'}.get,key='comparison_metric')
         plot(metric_bars(metrics,output,metric),'feature_comparison')
-        st.caption('Solid: original inputs (A) · hatched: engineered descriptor (B).')
-    st.download_button('Export metrics CSV',metrics.to_csv(index=False),'model_metrics.csv','text/csv',key='metrics_csv')
+    st.download_button('Download metrics',metrics.to_csv(index=False),'model_metrics.csv','text/csv',key='metrics_csv')
 
 
 def analysis_page(df,models,domain):

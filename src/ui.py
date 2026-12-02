@@ -52,13 +52,13 @@ def input_panel(df):
 
 def performance_table(table):
     display=table[['model','r2','mae_mm','rmse_mm']].rename(columns={
-        'model':'Model','r2':'LOOCV R²','mae_mm':'MAE (mm)','rmse_mm':'RMSE (mm)'})
+        'model':'Model','r2':'R²','mae_mm':'MAE (mm)','rmse_mm':'RMSE (mm)'})
     def emphasize(column):
         if column.name=='Model': return ['']*len(column)
-        best=column.max() if column.name=='LOOCV R²' else column.min()
-        return ['background-color: #EDF2F5; font-weight: 600' if value==best else '' for value in column]
-    styled=display.style.apply(emphasize).format({'LOOCV R²':'{:.4f}','MAE (mm)':'{:.5f}','RMSE (mm)':'{:.5f}'})
-    st.dataframe(styled,hide_index=True,width='stretch',row_height=30,height=250)
+        best=column.max() if column.name=='R²' else column.min()
+        return ['background-color: #F0F1F2; font-weight: 600' if value==best else '' for value in column]
+    styled=display.style.apply(emphasize).format({'R²':'{:.4f}','MAE (mm)':'{:.3f}','RMSE (mm)':'{:.3f}'})
+    st.dataframe(styled,hide_index=True,width='stretch',row_height=28,height=215)
 
 
 def modelling_data(df: pd.DataFrame) -> pd.DataFrame:

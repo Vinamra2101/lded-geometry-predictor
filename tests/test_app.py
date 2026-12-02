@@ -48,15 +48,33 @@ def test_interactive_dashboard():
     assert all(app.number_input(key=c+'_number').value==df[c].median() for c in INPUTS)
     navigate(app,'Model Evaluation')
     assert len(app.dataframe[0].value)==6
+    assert list(app.dataframe[0].value.columns)==['Model','R²','MAE (mm)','RMSE (mm)']
+    assert app.dataframe[0].value['RMSE (mm)'].is_monotonic_increasing
+    assert [h.value for h in app.subheader]==['Leave-one-out cross-validation','Prediction accuracy','Residuals']
+    assert [c.value for c in app.caption]==['32 held-out predictions per model.']
+    assert app.selectbox(key='performance_output').options==['Height','Width','Penetration depth']
+    assert app.selectbox(key='performance_approach').options==['Raw inputs','Engineered features']
+    assert app.selectbox(key='diagnostic_model').label=='Model'
+    assert not app.radio
+    assert app.expander[0].label=='Feature comparison' and not app.expander[0].proto.expanded
+    assert app.get('download_button')[0].proto.label=='Download metrics'
+    previous_diagnostics=[chart.proto.spec for chart in app.get('plotly_chart')[:2]]
     for i,name in enumerate(['Linear Regression','Polynomial Regression','Random Forest','SVR','GPR','XGBoost']):
         app.selectbox(key='diagnostic_model').set_value(name)
         app.selectbox(key='performance_output').set_value(list(TARGETS)[i%3])
         app.selectbox(key='performance_approach').set_value('A' if i%2 else 'B').run()
-        assert not app.exception and len(app.get('plotly_chart'))==2
-    app.radio(key='evaluation_view').set_value('Feature comparison').run()
+        assert not app.exception and len(app.get('plotly_chart'))==3
+        actual=app.dataframe[0].value
+        expected=pd.read_csv(ROOT/'results/model_metrics.csv')
+        expected=expected[(expected.output==list(TARGETS)[i%3])&(expected.approach==('A' if i%2 else 'B'))].sort_values('rmse_mm')
+        assert actual['Model'].tolist()==expected.model.tolist()
+        np.testing.assert_allclose(actual[['R²','MAE (mm)','RMSE (mm)']],expected[['r2','mae_mm','rmse_mm']],rtol=1e-12,atol=1e-15)
+        current_diagnostics=[chart.proto.spec for chart in app.get('plotly_chart')[:2]]
+        assert all(before!=after for before,after in zip(previous_diagnostics,current_diagnostics))
+        previous_diagnostics=current_diagnostics
     for metric in ['r2','mae_mm','rmse_mm']:
         app.selectbox(key='comparison_metric').set_value(metric).run()
-        assert not app.exception and len(app.get('plotly_chart'))==1
+        assert not app.exception and len(app.get('plotly_chart'))==3
     navigate(app,'Process Analysis')
     for c in INPUTS:
         app.selectbox(key='surface_x').set_value(c).run()

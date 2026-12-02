@@ -18,6 +18,7 @@ def main():
     parser.add_argument('--channel',default=None)
     parser.add_argument('--url',default='http://127.0.0.1:8501')
     parser.add_argument('--update-predictor-screenshot',action='store_true')
+    parser.add_argument('--update-evaluation-screenshot',action='store_true')
     args=parser.parse_args()
     report={'checks':[],'javascript_errors':[]}
     df=load_dataset();winners=best_rows(pd.read_csv(ROOT/'results/model_metrics.csv'))
@@ -34,7 +35,9 @@ def main():
         def tab(name):
             page.get_by_role('tab',name=name,exact=True).click();ready()
         def select(label,value):
-            page.get_by_role('combobox',name=label,exact=True).click()
+            control=page.get_by_role('combobox',name=label,exact=True)
+            control.click()
+            if control.get_attribute('aria-expanded')=='false': control.press('ArrowDown')
             page.get_by_role('option',name=value,exact=True).click();ready()
         def numeric(label,value):
             field=page.get_by_role('spinbutton',name=label,exact=True)
@@ -64,10 +67,28 @@ def main():
         values_match([250.,180.,30.])
         report['checks'].append('Domain blocking and reset')
         tab('Model Evaluation')
-        select('Output','Width');select('Features','Engineered feature (B)');select('Diagnostic model','GPR')
-        assert page.locator('[data-testid=stPlotlyChart]').count()==2
+        assert page.get_by_role('combobox').filter(visible=True).count()==3
+        assert page.get_by_text('32 held-out predictions per model.',exact=True).count()==1
+        if args.update_evaluation_screenshot:
+            page.screenshot(path=str(ROOT/'assets/screenshots/evaluation-1440x900.png'))
+        for output in ['Height','Width','Penetration depth']:
+            select('Output',output)
+        for features in ['Raw inputs','Engineered features']:
+            select('Features',features)
+        for model in ['Linear Regression','Polynomial Regression','Random Forest','SVR','GPR','XGBoost']:
+            select('Model',model)
+            assert page.locator('[data-testid=stPlotlyChart]:visible').count()==2
         page.get_by_text('Feature comparison',exact=True).click();ready()
-        select('Comparison metric','RMSE (mm)')
+        page.locator('[data-testid=stMain]').evaluate('(element)=>element.scrollTop=element.scrollHeight');ready()
+        for metric in ['R²','MAE (mm)','RMSE (mm)']:
+            select('Metric',metric)
+        assert page.locator('[data-testid=stPlotlyChart]:visible').count()==3
+        with page.expect_download() as event:
+            page.get_by_role('button',name='Download metrics',exact=True).click()
+        exported=pd.read_csv(event.value.path())
+        expected_metrics=pd.read_csv(ROOT/'results/model_metrics.csv')
+        pd.testing.assert_frame_equal(exported,expected_metrics,rtol=1e-12,atol=1e-15)
+        report['checks'].append('Model Evaluation selectors, feature comparison and complete metrics CSV')
         tab('Process Analysis')
         select('Output','Penetration');select('Model','Random Forest');select('Features','Engineered feature (B)')
         select('X-axis','Powder feed rate (g/min)');select('Y-axis','Laser power (W)')

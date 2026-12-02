@@ -58,19 +58,18 @@ def cross_section(height, width, depth):
 
 def metric_bars(metrics, output, metric='r2'):
     fig = go.Figure()
-    for approach, pattern in [('A',''),('B','/')]:
+    labels={'r2':'R²','mae_mm':'MAE (mm)','rmse_mm':'RMSE (mm)'}
+    precision='.4f' if metric=='r2' else '.3f'
+    for approach,name,color,pattern in [('A','Raw inputs','#66899F',''),('B','Engineered features','#9AA5AD','/')]:
         d = metrics[(metrics.output==output)&(metrics.approach==approach)].set_index('model').loc[list(COLORS)].reset_index()
-        fig.add_trace(go.Bar(x=d.model,y=d[metric],name=approach+' · '+('Original' if approach=='A' else 'Engineered'),
-            offsetgroup=approach,marker=dict(color=[COLORS[n] for n in d.model],pattern_shape=pattern),
-            hovertemplate='%{x}<br>'+approach+' · '+metric+': %{y:.5f}<extra></extra>'))
-    labels={'r2':'LOOCV R²','mae_mm':'MAE (mm)','rmse_mm':'RMSE (mm)'}
+        fig.add_trace(go.Bar(x=d.model,y=d[metric],name=name,offsetgroup=approach,
+            marker=dict(color=color,pattern_shape=pattern),
+            hovertemplate='%{x}<br>'+name+'<br>'+labels[metric]+': %{y:'+precision+'}<extra></extra>'))
     fig.update_layout(barmode='group',bargap=.22,bargroupgap=.08)
-    fig.update_xaxes(title=None,tickmode='array',tickvals=list(COLORS),
-        ticktext=['Linear','Poly (2)','Forest','SVR','GPR','XGBoost'],tickangle=0,tickfont_size=10)
+    fig.update_xaxes(title='Model',tickmode='array',tickvals=list(COLORS),
+                     ticktext=list(COLORS),tickangle=0,tickfont_size=11)
     fig.update_yaxes(title=labels[metric])
-    style(fig, {'r2':'LOOCV R² · A vs B', 'mae_mm':'LOOCV MAE · A vs B', 'rmse_mm':'LOOCV RMSE · A vs B'}[metric],400)
-    fig.update_layout(legend=dict(y=-.17,font_size=10),margin=dict(l=45,r=15,t=55,b=65))
-    return fig
+    return style(fig,None,320)
 
 
 def diagnostics(predictions, output, approach, model=None):
@@ -92,7 +91,12 @@ def diagnostics(predictions, output, approach, model=None):
     residual.update_traces(marker_size=6,selector=dict(mode='markers'))
     if model is not None:
         parity.update_layout(showlegend=False);residual.update_layout(showlegend=False)
-    return style(parity,None if model else 'LOOCV parity'),style(residual,None if model else 'LOOCV residuals')
+        parity.update_xaxes(title='Dataset values (mm)');parity.update_yaxes(title='Predicted values (mm)')
+        residual.update_xaxes(title='Predicted values (mm)');residual.update_yaxes(title='Residual (mm)')
+        for figure in [parity,residual]:
+            figure.update_traces(marker_color='#66899F',hovertemplate='%{x:.3f}, %{y:.3f}<extra></extra>',selector=dict(mode='markers'))
+        return style(parity,None,300),style(residual,None,300)
+    return style(parity,'LOOCV parity'),style(residual,'LOOCV residuals')
 
 
 def response_figures(df, model, domain, output, x_name, y_name, fixed_value, resolution=35):

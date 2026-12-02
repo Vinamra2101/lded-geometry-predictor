@@ -126,3 +126,37 @@ def test_every_model_surface_and_sensitivity(df,name,approach,output):
     np.testing.assert_allclose(s.data[0].z,c.data[0].z,equal_nan=True)
     sensitivity=sensitivity_figure(df,model,domain,INPUTS[0],np.median(X,axis=0),name=='GPR')
     assert np.isfinite(np.asarray(sensitivity.data[-1].y,float)).any()
+
+
+def test_evaluation_figures_preserve_held_out_values():
+    from src.visualization import diagnostics, metric_bars
+    predictions=pd.read_csv(ROOT/'results/predictions.csv')
+    metrics=pd.read_csv(ROOT/'results/model_metrics.csv')
+    for output,approach,model in [('Height','A','Linear Regression'),('Width','B','SVR'),('Penetration','B','GPR')]:
+        expected=predictions[(predictions.output==output)&(predictions.approach==approach)&(predictions.model==model)]
+        accuracy,residual=diagnostics(predictions,output,approach,model)
+        np.testing.assert_array_equal(accuracy.data[0].x,expected.reference_mm)
+        np.testing.assert_array_equal(accuracy.data[0].y,expected.predicted_mm)
+        np.testing.assert_array_equal(residual.data[0].x,expected.predicted_mm)
+        np.testing.assert_array_equal(residual.data[0].y,expected.residual_mm)
+        assert accuracy.layout.xaxis.title.text=='Dataset values (mm)'
+        assert accuracy.layout.yaxis.title.text=='Predicted values (mm)'
+        assert residual.layout.xaxis.title.text=='Predicted values (mm)'
+        assert residual.layout.yaxis.title.text=='Residual (mm)'
+        assert accuracy.layout.yaxis.scaleanchor=='x' and accuracy.layout.yaxis.scaleratio==1
+        np.testing.assert_array_equal(accuracy.data[1].x,accuracy.data[1].y)
+        assert accuracy.data[1].line.dash=='dash'
+        assert residual.layout.shapes[0].y0==residual.layout.shapes[0].y1==0
+        assert residual.layout.shapes[0].line.dash=='dash'
+        assert accuracy.layout.height==residual.layout.height
+        for figure in [accuracy,residual]:
+            assert figure.data[0].marker.color=='#66899F'
+            assert not figure.layout.showlegend and figure.layout.title.text is None
+    for metric,label in [('r2','R²'),('mae_mm','MAE (mm)'),('rmse_mm','RMSE (mm)')]:
+        figure=metric_bars(metrics,'Height',metric)
+        assert [trace.name for trace in figure.data]==['Raw inputs','Engineered features']
+        assert figure.layout.xaxis.title.text=='Model'
+        assert figure.layout.yaxis.title.text==label and figure.layout.title.text is None
+        for trace,approach in zip(figure.data,['A','B']):
+            expected=metrics[(metrics.output=='Height')&(metrics.approach==approach)].set_index('model').loc[list(trace.x)]
+            np.testing.assert_array_equal(trace.y,expected[metric])
