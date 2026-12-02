@@ -1,14 +1,14 @@
 """Scientific workspace. Run: streamlit run app.py."""
 import plotly.express as px
 import streamlit as st
-from src.preprocessing import load_dataset, INPUTS, TARGETS, data_hash, DATA_PATH, ROOT
+from src.preprocessing import load_dataset, INPUTS, TARGETS, data_hash, ROOT
 from src.models import MODEL_NAMES
 from src.evaluation import evaluate
 from src.prediction import DesignDomain, best_rows, predict_checked
 from src.visualization import (cross_section, metric_bars, diagnostics, response_figures,
                                sensitivity_figure, correlation_figure, style)
 from src.analysis import importance_table, shap_values
-from src.ui import (INPUT_LABELS, COLUMN_LABELS, plot, init_parameters, input_panel, performance_table, dataset_table)
+from src.ui import (INPUT_LABELS, modelling_csv, plot, init_parameters, input_panel, performance_table, dataset_table)
 
 st.set_page_config(page_title='L-DED Geometry Predictor',layout='wide',initial_sidebar_state='collapsed')
 st.html('<style>'+ (ROOT/'assets/workspace.css').read_text() +'</style>')
@@ -131,27 +131,22 @@ def analysis_page(df,models,domain):
 
 
 def dataset_page(df):
-    st.caption(f'{len(df)} source rows · {int(df.isna().sum().sum())} missing cells · {int(df.provenance.str.contains('imputed').sum())} rows with imputed width/depth · reconstructed targets')
-    a,b=st.columns(2)
-    view=a.selectbox('Columns',['Geometry and inputs','All source columns'],key='dataset_view')
-    provenance=b.selectbox('Source assignment',['All rows','Imputed outputs','Provisional graph assignment'],key='dataset_provenance')
+    st.markdown('**Dataset**')
+    st.text(f'{len(df)} observations | 3 inputs | 3 outputs')
     filtered=df.copy()
     with st.expander('Filter parameter ranges'):
         for col,c in zip(st.columns(3),INPUTS):
             lo,hi=col.slider(INPUT_LABELS[c],float(df[c].min()),float(df[c].max()),(float(df[c].min()),float(df[c].max())),key='filter_'+c)
             filtered=filtered[filtered[c].between(lo,hi)]
-    if provenance=='Imputed outputs': filtered=filtered[filtered.provenance.str.contains('imputed')]
-    elif provenance=='Provisional graph assignment': filtered=filtered[filtered.provenance.str.contains('provisional')]
-    columns=['original_row']+INPUTS+list(TARGETS.values()) if view=='Geometry and inputs' else list(df.columns)
-    dataset_table(filtered[columns])
-    st.caption(f'{len(filtered)} of {len(df)} rows shown. Sort by column headers. Full-precision values are retained in the exported source CSV.')
-    st.caption(' · '.join(f'{INPUT_LABELS[c]}: {df[c].min():g}–{df[c].max():g}' for c in INPUTS)+'.')
-    st.download_button('Export unchanged source CSV',DATA_PATH.read_bytes(),'nabhani_synthetic_reconstruction.csv','text/csv',key='source_csv')
-    with st.expander('Ranges, statistics and missing values'):
-        st.dataframe(df.describe().T.rename(index=COLUMN_LABELS).style.format('{:.5f}'),width='stretch')
-        st.dataframe(df.isna().sum().rename('Missing cells').to_frame(),width='stretch')
-        st.caption('Height: height_synthetic_mm · width: width_synthetic_mm · penetration: depth_synthetic_mm. Initial columns are retained, not used as predictors.')
-        st.code('SHA-256 '+data_hash(),language=None)
+    dataset_table(filtered)
+    if len(filtered)!=len(df):
+        st.caption(f'{len(filtered)} of {len(df)} observations shown.')
+    st.download_button('Download CSV',modelling_csv(df),'modelling_dataset.csv','text/csv',key='source_csv',
+                       help='All observations and six modelling columns, with full numerical precision.')
+    st.caption('Reconstructed reference data; not independently measured experimental results.')
+    with st.popover('Data provenance and limitations'):
+        provenance=(ROOT/'data/provenance.md').read_text()
+        st.markdown(provenance.split('Further scientific qualifications',1)[0].strip())
 
 
 with st.container(key='shell'):

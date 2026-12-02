@@ -73,17 +73,25 @@ def main():
             if section in ['Sensitivity','GPR uncertainty']: select('Varying input','Powder feed rate (g/min)')
             assert page.locator('[data-testid=stPlotlyChart]').count()==1
         report['checks'].append('Evaluation controls and all six process analysis sections')
-        tab('Dataset');select('Source assignment','Imputed outputs')
-        assert '2 of 32 rows shown' in page.get_by_text(re.compile('of 32 rows shown')).inner_text()
-        select('Columns','All source columns');select('Source assignment','All rows')
+        tab('Dataset')
+        assert page.get_by_text('32 observations | 3 inputs | 3 outputs',exact=True).count()==1
+        assert page.get_by_role('combobox').count()==0
         page.get_by_text('Filter parameter ranges',exact=True).click();ready()
         page.get_by_role('slider').first.focus()
         page.get_by_role('slider').first.press('ArrowRight');ready()
+        assert 'of 32 observations shown' in page.get_by_text(re.compile('of 32 observations shown')).inner_text()
         with page.expect_download() as event:
-            page.get_by_role('button',name='Export unchanged source CSV',exact=True).click()
+            page.get_by_role('button',name='Download CSV',exact=True).click()
         download=event.value
-        assert Path(download.path()).read_bytes()==(ROOT/'data/dataset.csv').read_bytes()
-        report['checks'].append('Dataset filtering and byte-identical CSV download')
+        exported=pd.read_csv(download.path())
+        assert list(exported.columns)==['Laser power (W)','Scan speed (mm/min)','Powder feed rate (g/min)',
+                                        'Height (mm)','Width (mm)','Penetration depth (mm)']
+        pd.testing.assert_frame_equal(exported.set_axis(INPUTS+list(TARGETS.values()),axis=1),
+                                      df[INPUTS+list(TARGETS.values())],check_exact=True)
+        page.get_by_role('button',name='Data provenance and limitations',exact=True).click();ready()
+        assert page.get_by_text('Data provenance and limitations',exact=True).count()>=1
+        page.keyboard.press('Escape');ready()
+        report['checks'].append('Dataset filtering and six-column CSV with full-precision training values')
         # Fresh contexts check each viewport with default settings.
         for width,height in [(1440,900),(1920,1080),(1280,800),(390,844)]:
             context=browser.new_context(viewport={'width':width,'height':height},device_scale_factor=1)

@@ -5,12 +5,11 @@ from .preprocessing import INPUTS
 
 INPUT_LABELS = {'power_W':'Laser power (W)', 'speed_mm_min':'Scan speed (mm/min)',
                 'feed_g_min':'Powder feed rate (g/min)'}
-COLUMN_LABELS = {
- 'original_row':'Source row', 'power_W':'Power (W)', 'speed_mm_s':'Speed (mm/s)',
- 'speed_mm_min':'Speed (mm/min)', 'feed_mg_s':'Feed (mg/s)', 'feed_g_min':'Feed (g/min)',
- 'height_initial_mm':'Initial height (mm)', 'width_initial_mm':'Initial width (mm)',
- 'depth_initial_mm':'Initial depth (mm)', 'height_synthetic_mm':'Height (mm)',
- 'width_synthetic_mm':'Width (mm)', 'depth_synthetic_mm':'Penetration (mm)', 'provenance':'Provenance'}
+DATASET_COLUMNS = {
+ 'power_W':'Laser power (W)', 'speed_mm_min':'Scan speed (mm/min)',
+ 'feed_g_min':'Powder feed rate (g/min)', 'height_synthetic_mm':'Height (mm)',
+ 'width_synthetic_mm':'Width (mm)', 'depth_synthetic_mm':'Penetration depth (mm)'}
+
 PLOT_CONFIG = {'displaylogo':False, 'scrollZoom':False,
  'modeBarButtonsToRemove':['lasso2d','select2d'],
  'toImageButtonOptions':{'format':'svg','filename':'lded-figure','width':1600,'height':1000,'scale':1}}
@@ -70,12 +69,19 @@ def performance_table(table):
     st.dataframe(styled,hide_index=True,width='stretch',row_height=30,height=250)
 
 
+def modelling_data(df: pd.DataFrame) -> pd.DataFrame:
+    """Select and label the training inputs/targets without rounding values."""
+    return df.loc[:,list(DATASET_COLUMNS)].rename(columns=DATASET_COLUMNS).copy()
+
+
+def modelling_csv(df: pd.DataFrame) -> str:
+    return modelling_data(df).to_csv(index=False)
+
+
 def dataset_table(df, key='source_table'):
-    config={}
-    for c in df.columns:
-        if pd.api.types.is_numeric_dtype(df[c]):
-            fmt='%.5f' if c.endswith('_mm') else '%.1f' if c=='feed_g_min' else '%.0f'
-            config[c]=st.column_config.NumberColumn(COLUMN_LABELS.get(c,c),format=fmt)
-        else:
-            config[c]=st.column_config.TextColumn(COLUMN_LABELS.get(c,c))
-    st.dataframe(df,hide_index=True,width='stretch',height=430,row_height=28,column_config=config,key=key)
+    display=modelling_data(df)
+    config={label:st.column_config.NumberColumn(label,
+        format='%.3f' if source.endswith('_mm') else '%.1f' if source=='feed_g_min' else '%.0f')
+        for source,label in DATASET_COLUMNS.items()}
+    st.dataframe(display,hide_index=True,width='stretch',height=430,row_height=28,
+                 column_config=config,key=key)

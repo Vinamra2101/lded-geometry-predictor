@@ -63,14 +63,35 @@ def test_interactive_dashboard():
             for c in INPUTS:
                 app.selectbox(key='sensitivity_axis').set_value(c).run();assert not app.exception
     navigate(app,'Dataset')
-    app.selectbox(key='dataset_view').set_value('All source columns').run()
-    assert len(app.dataframe[0].value)==32
-    app.selectbox(key='dataset_provenance').set_value('Imputed outputs').run()
-    assert len(app.dataframe[0].value)==2
-    app.selectbox(key='dataset_provenance').set_value('Provisional graph assignment').run()
-    assert len(app.dataframe[0].value)==30
-    app.selectbox(key='dataset_provenance').set_value('All rows').run()
+    expected_columns=['Laser power (W)','Scan speed (mm/min)','Powder feed rate (g/min)',
+                      'Height (mm)','Width (mm)','Penetration depth (mm)']
+    table=app.dataframe[0].value
+    assert table.shape==(32,6) and list(table.columns)==expected_columns
+    np.testing.assert_array_equal(table.to_numpy(),df[INPUTS+list(TARGETS.values())].to_numpy())
+    import json
+    config=json.loads(app.dataframe[0].proto.columns)
+    for label in expected_columns:
+        assert config[label]['type_config']['type']=='number'
+    for label in expected_columns[3:]:
+        assert config[label]['type_config']['format']=='%.3f'
+    assert not app.selectbox and not app.code
+    assert any(m.value=='**Dataset**' for m in app.markdown)
+    assert any(t.value=='32 observations | 3 inputs | 3 outputs' for t in app.text)
+    assert app.get('download_button')[0].proto.label=='Download CSV'
     app.slider(key='filter_power_W').set_value((250.,300.)).run()
     assert len(app.dataframe[0].value)==18
     navigate(app,'Predictor')
     assert all(app.number_input(key=c+'_number').value==df[c].median() for c in INPUTS)
+
+
+def test_modelling_csv_preserves_training_values():
+    from io import StringIO
+    from src.ui import modelling_csv
+    source=load_dataset()
+    exported=pd.read_csv(StringIO(modelling_csv(source)))
+    assert exported.shape==(32,6)
+    assert list(exported.columns)==['Laser power (W)','Scan speed (mm/min)','Powder feed rate (g/min)',
+                                    'Height (mm)','Width (mm)','Penetration depth (mm)']
+    np.testing.assert_array_equal(exported.to_numpy(),source[INPUTS+list(TARGETS.values())].to_numpy())
+    assert exported['Height (mm)'].iloc[0]==source.height_synthetic_mm.iloc[0]
+    assert exported['Height (mm)'].iloc[0]!=round(source.height_synthetic_mm.iloc[0],3)
