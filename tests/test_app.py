@@ -22,18 +22,28 @@ def test_interactive_dashboard():
     assert not app.exception
     assert [t.label for t in app.tabs]==['Predictor','Model Evaluation','Process Analysis','Dataset']
     assert len(app.get('plotly_chart'))==1
+    assert not app.slider and not app.dataframe
+    assert [s.value for s in app.subheader]==['Process parameters','Predicted geometry']
+    assert [c.value for c in app.caption]==['Cross-section schematic']
+    assert [m.label for m in app.metric]==['Height (mm)','Width (mm)','Penetration depth (mm)']
+    assert app.button(key='reset_inputs').label=='Reset'
+    for c,default in zip(INPUTS,[250.,180.,30.]):
+        field=app.number_input(key=c+'_number')
+        assert field.value==default
+        assert field.min==df[c].min() and field.max==df[c].max()
     for values in [(150.,120.,24.),(300.,240.,36.),(225.,180.,30.)]:
         for c,value in zip(INPUTS,values): app.number_input(key=c+'_number').set_value(value)
         app.run();assert not app.exception
-        for c,value in zip(INPUTS,values): assert app.slider(key=c+'_slider').value==pytest.approx(value)
         for output,metric in zip(TARGETS,app.metric):
-            assert metric.value==f'{fitted[output].predict([values])[0]:.4f}'
-    app.slider(key='power_W_slider').set_value(275.).run()
+            assert metric.value==f'{fitted[output].predict([values])[0]:.3f}'
+    previous_geometry=app.get('plotly_chart')[0].proto.spec
+    app.number_input(key='power_W_number').set_value(275.).run()
+    assert app.get('plotly_chart')[0].proto.spec!=previous_geometry
     assert app.number_input(key='power_W_number').value==275.
     for c,value in zip(INPUTS,(150.,240.,24.)): app.number_input(key=c+'_number').set_value(value)
     app.run()
     assert all(m.value=='—' for m in app.metric)
-    assert any('blocked' in e.value.lower() for e in app.error)
+    assert [e.value for e in app.error]==['Input combination outside the modelled range.']
     app.button(key='reset_inputs').click().run()
     assert all(app.number_input(key=c+'_number').value==df[c].median() for c in INPUTS)
     navigate(app,'Model Evaluation')

@@ -107,6 +107,10 @@ def test_geometry_and_dynamic_plots(df):
     assert f.layout.yaxis.scaleanchor=='x' and f.layout.yaxis.scaleratio==1
     assert max(f.data[1].y)==pytest.approx(.4,rel=.001)
     assert min(f.data[2].y)==pytest.approx(-.1,rel=.001)
+    assert [t.name for t in sorted(f.data,key=lambda t:t.legendrank)]==[
+        'Deposited track','Substrate','Penetration zone','Substrate surface']
+    labels=[a.text for a in f.layout.annotations if not a.showarrow]
+    assert labels==['Width 1.500 mm','Height<br>0.400 mm','Penetration<br>0.100 mm']
     point=np.median(X,axis=0)
     v,base=shap_values(model,df,point)
     assert base+v.contribution_mm.sum()==pytest.approx(model.predict([point])[0])

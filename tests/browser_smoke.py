@@ -17,6 +17,7 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--channel',default=None)
     parser.add_argument('--url',default='http://127.0.0.1:8501')
+    parser.add_argument('--update-predictor-screenshot',action='store_true')
     args=parser.parse_args()
     report={'checks':[],'javascript_errors':[]}
     df=load_dataset();winners=best_rows(pd.read_csv(ROOT/'results/model_metrics.csv'))
@@ -40,24 +41,28 @@ def main():
             field.fill(str(value));field.press('Enter');ready()
         def values_match(values):
             shown=page.locator('[data-testid=stMetricValue]').all_inner_texts()
-            expected=[f'{models[o].predict([values])[0]:.4f}' for o in TARGETS]
+            expected=[f'{models[o].predict([values])[0]:.3f}' for o in TARGETS]
             assert shown==expected,(shown,expected)
-        ready();values_match([df[c].median() for c in INPUTS])
+        ready();values_match([250.,180.,30.])
+        assert page.get_by_role('slider').count()==0
+        assert page.get_by_text('Cross-section schematic',exact=True).count()==1
+        caption=page.get_by_text('Cross-section schematic',exact=True).bounding_box()
+        assert caption['y']+caption['height']<=900
+        for label,low,high in [('Laser power (W)',150,300),('Scan speed (mm/min)',120,240),('Powder feed rate (g/min)',24,36)]:
+            field=page.get_by_role('spinbutton',name=label,exact=True)
+            assert float(field.get_attribute('min'))==low and float(field.get_attribute('max'))==high
+        if args.update_predictor_screenshot:
+            page.screenshot(path=str(ROOT/'assets/screenshots/predictor-1440x900.png'))
         for values in [(150,120,24),(300,240,36),(225,180,30)]:
             for label,value in zip(['Laser power (W)','Scan speed (mm/min)','Powder feed rate (g/min)'],values): numeric(label,value)
             values_match(values)
-        report['checks'].append('Displayed min/max/intermediate predictions match model APIs to four decimals')
+        report['checks'].append('Displayed min/max/intermediate predictions match model APIs to three decimals')
         numeric('Laser power (W)',150);numeric('Scan speed (mm/min)',240);numeric('Powder feed rate (g/min)',24)
         assert page.locator('[data-testid=stMetricValue]').all_inner_texts()==['—']*3
-        assert 'blocked' in page.locator('[data-testid=stAlert]').inner_text().lower()
-        page.get_by_role('button',name='Reset inputs',exact=True).click();ready()
-        values_match([df[c].median() for c in INPUTS])
+        assert page.locator('[data-testid=stAlert]').inner_text()=='Input combination outside the modelled range.'
+        page.get_by_role('button',name='Reset',exact=True).click();ready()
+        values_match([250.,180.,30.])
         report['checks'].append('Domain blocking and reset')
-        slider=page.locator('.st-key-parameter_power_W input[type=range]')
-        slider.focus();slider.press('ArrowRight');ready()
-        assert float(page.get_by_role('spinbutton',name='Laser power (W)',exact=True).input_value())==251
-        page.get_by_role('button',name='Reset inputs',exact=True).click();ready()
-        report['checks'].append('Slider and numeric input synchronization')
         tab('Model Evaluation')
         select('Output','Width');select('Features','Engineered feature (B)');select('Diagnostic model','GPR')
         assert page.locator('[data-testid=stPlotlyChart]').count()==2

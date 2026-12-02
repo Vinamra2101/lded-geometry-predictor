@@ -5,6 +5,7 @@ from .preprocessing import INPUTS
 
 INPUT_LABELS = {'power_W':'Laser power (W)', 'speed_mm_min':'Scan speed (mm/min)',
                 'feed_g_min':'Powder feed rate (g/min)'}
+PREDICTOR_DEFAULTS = {'power_W':250., 'speed_mm_min':180., 'feed_g_min':30.}
 DATASET_COLUMNS = {
  'power_W':'Laser power (W)', 'speed_mm_min':'Scan speed (mm/min)',
  'feed_g_min':'Powder feed rate (g/min)', 'height_synthetic_mm':'Height (mm)',
@@ -21,41 +22,32 @@ def plot(fig, key):
 
 def init_parameters(df):
     if 'parameters' not in st.session_state:
-        st.session_state.parameters={c:float(df[c].median()) for c in INPUTS}
+        st.session_state.parameters=PREDICTOR_DEFAULTS.copy()
 
 
-def sync_parameter(source, destination, parameter):
-    value=st.session_state[source]
-    st.session_state[destination]=value
-    st.session_state.parameters[parameter]=value
+def sync_parameter(parameter):
+    st.session_state.parameters[parameter]=st.session_state[parameter+'_number']
 
 
-def reset_parameters(defaults):
-    st.session_state.parameters=defaults.copy()
-    for c,value in defaults.items():
+def reset_parameters():
+    st.session_state.parameters=PREDICTOR_DEFAULTS.copy()
+    for c,value in PREDICTOR_DEFAULTS.items():
         st.session_state[c+'_number']=value
-        st.session_state[c+'_slider']=value
 
 
 def input_panel(df):
-    st.subheader('Process inputs')
+    st.subheader('Process parameters')
     with st.container(key='parameter_grid'):
         for c in INPUTS:
             with st.container(key='parameter_'+c):
                 low,high=float(df[c].min()),float(df[c].max())
-                nk,sk=c+'_number',c+'_slider'
-                if nk not in st.session_state: st.session_state[nk]=st.session_state.parameters[c]
-                if sk not in st.session_state: st.session_state[sk]=st.session_state.parameters[c]
+                key=c+'_number'
+                if key not in st.session_state:
+                    st.session_state[key]=st.session_state.parameters.get(c,PREDICTOR_DEFAULTS[c])
                 st.number_input(INPUT_LABELS[c],min_value=low,max_value=high,
                     step=.1 if c=='feed_g_min' else 1.,format='%.1f' if c=='feed_g_min' else '%.0f',
-                    key=nk,on_change=sync_parameter,args=(nk,sk,c))
-                st.slider(INPUT_LABELS[c]+' slider',low,high,step=.1 if c=='feed_g_min' else 1.,key=sk,
-                    label_visibility='collapsed',on_change=sync_parameter,args=(sk,nk,c))
-                unit={'power_W':'W','speed_mm_min':'mm/min','feed_g_min':'g/min'}[c]
-                st.caption(f'{low:g}–{high:g} {unit}')
-    defaults={c:float(df[c].median()) for c in INPUTS}
-    st.button('Reset inputs',key='reset_inputs',on_click=reset_parameters,args=(defaults,),width='stretch')
-    st.caption('Sampled support only. No verified success/failure window.')
+                    key=key,on_change=sync_parameter,args=(c,))
+    st.button('Reset',key='reset_inputs',on_click=reset_parameters,width='stretch')
 
 
 def performance_table(table):

@@ -31,13 +31,13 @@ def cross_section(height, width, depth):
     left, right, base = -width*.85, width*.85, -max(width*.25, depth*1.7)
     fig.add_trace(go.Scatter(x=[left,right,right,left,left], y=[0,0,base,base,0],
         fill='toself', fillcolor='#E7E9EB', line_color='#A3A9AE', name='Substrate', hoverinfo='skip'))
-    for y, name, color in [(top, 'Deposited track', '#66899F'), (bottom, 'Fusion / penetration', '#B48B56')]:
+    for y, name, color in [(top, 'Deposited track', '#66899F'), (bottom, 'Penetration zone', '#B48B56')]:
         fig.add_trace(go.Scatter(x=np.r_[x, x[::-1]], y=np.r_[y, np.zeros(len(x))],
             fill='toself', fillcolor=color, line_color=color, name=name,
             hovertemplate='x %{x:.3f} mm<br>z %{y:.3f} mm<extra>'+name+'</extra>'))
-    dims = [(-width/2,height+width*.12,width/2,height+width*.12,f'Width {width:.4f} mm'),
-            (width*.66,0,width*.66,height,f'Height<br>{height:.4f} mm'),
-            (-width*.66,-depth,-width*.66,0,f'Penetration<br>{depth:.4f} mm')]
+    dims = [(-width/2,height+width*.12,width/2,height+width*.12,f'Width {width:.3f} mm'),
+            (width*.66,0,width*.66,height,f'Height<br>{height:.3f} mm'),
+            (-width*.66,-depth,-width*.66,0,f'Penetration<br>{depth:.3f} mm')]
     for x0,y0,x1,y1,label in dims:
         fig.add_annotation(x=x1,y=y1,ax=x0,ay=y0,xref='x',yref='y',axref='x',ayref='y',
             showarrow=True,arrowhead=2,startarrowhead=2,arrowside='end+start',arrowcolor='#20252B')
@@ -47,7 +47,10 @@ def cross_section(height, width, depth):
     fig.update_xaxes(title='Transverse position (mm)', range=[-width*1.25,width*1.25])
     fig.update_yaxes(title='Vertical position (mm)', scaleanchor='x', scaleratio=1,
                      range=[base*1.3,height+width*.3])
-    fig.add_trace(go.Scatter(x=[left,right],y=[0,0],mode='lines',line=dict(color='#626970',width=1,dash='dash'),name='Original surface',hoverinfo='skip'))
+    fig.add_trace(go.Scatter(x=[left,right],y=[0,0],mode='lines',line=dict(color='#626970',width=1,dash='dash'),name='Substrate surface',hoverinfo='skip'))
+    ranks={'Deposited track':0,'Substrate':1,'Penetration zone':2,'Substrate surface':3}
+    for trace in fig.data:
+        trace.legendrank=ranks[trace.name]
     style(fig,None,345)
     fig.update_layout(legend=dict(font_size=10),margin=dict(l=48,r=15,t=32,b=42))
     return fig

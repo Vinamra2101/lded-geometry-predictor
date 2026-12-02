@@ -29,7 +29,7 @@ def predictor(df,metrics,models,domain):
     with right:
         st.subheader('Predicted geometry')
         if not valid:
-            st.error('Outside sampled support. Prediction blocked; select a supported input combination.')
+            st.error('Input combination outside the modelled range.')
         with st.container(key='results'):
             for col,output in zip(st.columns(3),TARGETS):
                 row=winners[winners.output==output].iloc[0]
@@ -41,18 +41,10 @@ def predictor(df,metrics,models,domain):
                     except ValueError as exc:
                         st.error(str(exc))
                 with col:
-                    st.metric(('Penetration' if output=='Penetration' else output)+' (mm)',f'{value:.4f}' if value is not None else '—')
-                    st.caption(f'{row.model} · {row.approach}')
+                    st.metric(('Penetration depth' if output=='Penetration' else output)+' (mm)',f'{value:.3f}' if value is not None else '—')
         if len(result)==3:
             plot(cross_section(result['Height'],result['Width'],result['Penetration']),'cross')
-        st.caption('Schematic cross-section · equal horizontal/vertical mm scale · elliptical profile assumed.')
-        with st.expander('Selected-model LOOCV summary',expanded=True):
-            summary=winners[['output','model','approach','r2','mae_mm','rmse_mm']].copy()
-            summary['output']=summary.output.map({k:i for i,k in enumerate(TARGETS)})
-            summary=summary.sort_values('output');summary['output']=list(TARGETS)
-            summary=summary.rename(columns={'output':'Output','model':'Model','approach':'Features','r2':'R²','mae_mm':'MAE (mm)','rmse_mm':'RMSE (mm)'})
-            st.dataframe(summary.style.format({'R²':'{:.4f}','MAE (mm)':'{:.5f}','RMSE (mm)':'{:.5f}'}),hide_index=True,width='stretch',row_height=28,height=125)
-            st.caption('A: original inputs · B: engineered descriptor. Lowest LOOCV RMSE selects each model; selection scores may be optimistic.')
+        st.caption('Cross-section schematic')
 
 
 def evaluation_page(df,metrics,oof):
