@@ -1,0 +1,124 @@
+"""Contracts for units, leakage, domain protection and executed outputs."""
+import hashlib
+import numpy as np
+import pandas as pd
+import pytest
+from sklearn.base import clone
+from sklearn.model_selection import cross_val_predict, LeaveOneOut
+from src.preprocessing import ROOT, load_dataset, INPUTS, TARGETS, data_hash
+from src.feature_engineering import ProcessFeatures
+from src.models import make_model, MODEL_NAMES
+from src.prediction import DesignDomain, predict_checked, predict_masked, best_rows
+from src.evaluation import score
+from src.visualization import response_figures, sensitivity_figure, cross_section
+from src.analysis import shap_values
+
+SOURCE_SHA = '1bd2ab8ed19257c3e3e6d1f230a91186565bc80272e4794ca9a24dabf6279e70'
+
+@pytest.fixture(scope='module')
+def df(): return load_dataset()
+
+
+def test_source_unchanged(df):
+    assert data_hash()==SOURCE_SHA
+    assert len(df)==32
+    assert df.provenance.str.contains('not measured').all()
+    np.testing.assert_allclose(df.speed_mm_min,df.speed_mm_s*60)
+    np.testing.assert_allclose(df.feed_g_min,df.feed_mg_s*.06)
+
+@pytest.mark.parametrize('output',['Height','Width','Penetration'])
+def test_descriptor_units(output):
+    p,v,f=200.,180.,30.
+    expected={'Height':p/v*f**.25,'Width':p/v**(1/3),'Penetration':p*v*f**(-.125)}
+    value=ProcessFeatures('B',output).fit_transform([[p,v,f]])
+    np.testing.assert_allclose(value,[[expected[output]]])
+    assert ProcessFeatures('A',output).fit_transform([[p,v,f]]).shape==(1,3)
+
+@pytest.mark.parametrize('name',MODEL_NAMES)
+@pytest.mark.parametrize('approach',['A','B'])
+def test_fold_local_preprocessing(df,name,approach):
+    X=df[INPUTS].to_numpy();y=df[TARGETS['Height']].to_numpy()
+    fit=make_model(name,approach,'Height').fit(X[:-1],y[:-1])
+    np.testing.assert_allclose(fit.transformer_.mean_,[y[:-1].mean()])
+    pipe=fit.regressor_
+    transformed=pipe[:-2].transform(X[:-1])
+    np.testing.assert_allclose(pipe['scale'].mean_,transformed.mean(axis=0))
+    # Holding the training fold fixed makes held-out target/input changes irrelevant.
+    altered_X=X.copy();altered_X[-1]=[1000,1000,1000]
+    altered_y=y.copy();altered_y[-1]=1000
+    again=clone(fit).fit(altered_X[:-1],altered_y[:-1])
+    np.testing.assert_allclose(fit.predict(X[-1:]),again.predict(X[-1:]))
+    if name=='GPR': assert pipe[-1].optimizer is None
+
+
+def test_domain_and_nonphysical(df):
+    domain=DesignDomain(df)
+    X=df[INPUTS].to_numpy()
+    assert domain.contains(X).all()
+    assert not domain.contains([[150,240,24]])[0]  # in bounding box, outside hull
+    assert not domain.contains([[301,180,30]])[0]
+    assert not domain.contains([[np.nan,180,30]])[0]
+    model=make_model('GPR','A','Height').fit(X,df[TARGETS['Height']])
+    with pytest.raises(ValueError,match='blocked'):
+        predict_checked(model,[[150,240,24]],domain)
+    assert np.isnan(predict_masked(model,[[150,240,24]],domain)).all()
+    for point in [X.min(axis=0),X.max(axis=0),np.median(X,axis=0)]:
+        assert predict_checked(model,[point],domain)[0]>0
+    class BadModel:
+        def predict(self,X): return np.full(len(X),-.2)
+    with pytest.raises(ValueError,match='nonphysical'):
+        predict_checked(BadModel(),[np.median(X,axis=0)],domain)
+
+
+def test_saved_oof_metrics(df):
+    m=pd.read_csv(ROOT/'results/model_metrics.csv')
+    p=pd.read_csv(ROOT/'results/predictions.csv')
+    assert len(m)==36 and len(p)==36*len(df)
+    for (a,o,n), rows in p.groupby(['approach','output','model']):
+        assert rows.original_row.is_unique and len(rows)==len(df)
+        expected=df.set_index('original_row').loc[rows.original_row,TARGETS[o]].to_numpy()
+        np.testing.assert_allclose(rows.reference_mm,expected)
+        actual=m[(m.approach==a)&(m.output==o)&(m.model==n)].iloc[0]
+        for key,value in score(rows.reference_mm,rows.predicted_mm).items():
+            assert actual[key]==pytest.approx(value)
+    # Independently reproduce one saved LOOCV prediction series through sklearn.
+    row=p[(p.approach=='B')&(p.output=='Width')&(p.model=='Linear Regression')]
+    pred=cross_val_predict(make_model('Linear Regression','B','Width'),df[INPUTS].to_numpy(),
+                          df[TARGETS['Width']].to_numpy(),cv=LeaveOneOut())
+    np.testing.assert_allclose(row.predicted_mm,pred)
+    for _,winner in best_rows(m).iterrows():
+        assert winner.rmse_mm==m[m.output==winner.output].rmse_mm.min()
+
+
+def test_geometry_and_dynamic_plots(df):
+    domain=DesignDomain(df);X=df[INPUTS].to_numpy()
+    model=make_model('GPR','A','Height').fit(X,df[TARGETS['Height']])
+    mean,std=predict_masked(model,[np.median(X,axis=0)],domain,True)
+    pipe=model.regressor_
+    mu,sigma=pipe[-1].predict(pipe[:-1].transform([np.median(X,axis=0)]),return_std=True)
+    np.testing.assert_allclose(mean,mu*model.transformer_.scale_[0]+model.transformer_.mean_[0])
+    np.testing.assert_allclose(std,sigma*model.transformer_.scale_[0])
+    assert np.all(std>0)
+    s1,c1=response_figures(df,model,domain,'Height',INPUTS[0],INPUTS[1],24,12)
+    s2,c2=response_figures(df,model,domain,'Height',INPUTS[0],INPUTS[1],36,12)
+    assert not np.allclose(s1.data[0].z,s2.data[0].z,equal_nan=True)
+    assert not np.allclose(c1.data[0].z,c2.data[0].z,equal_nan=True)
+    f=cross_section(.4,1.5,.1)
+    assert f.layout.yaxis.scaleanchor=='x' and f.layout.yaxis.scaleratio==1
+    assert max(f.data[1].y)==pytest.approx(.4,rel=.001)
+    assert min(f.data[2].y)==pytest.approx(-.1,rel=.001)
+    point=np.median(X,axis=0)
+    v,base=shap_values(model,df,point)
+    assert base+v.contribution_mm.sum()==pytest.approx(model.predict([point])[0])
+
+@pytest.mark.parametrize('name',MODEL_NAMES)
+@pytest.mark.parametrize('approach',['A','B'])
+@pytest.mark.parametrize('output',list(TARGETS))
+def test_every_model_surface_and_sensitivity(df,name,approach,output):
+    X=df[INPUTS].to_numpy();domain=DesignDomain(df)
+    model=make_model(name,approach,output).fit(X,df[TARGETS[output]])
+    s,c=response_figures(df,model,domain,output,INPUTS[0],INPUTS[1],30,8)
+    assert np.isfinite(np.asarray(s.data[0].z,float)).any()
+    np.testing.assert_allclose(s.data[0].z,c.data[0].z,equal_nan=True)
+    sensitivity=sensitivity_figure(df,model,domain,INPUTS[0],np.median(X,axis=0),name=='GPR')
+    assert np.isfinite(np.asarray(sensitivity.data[-1].y,float)).any()

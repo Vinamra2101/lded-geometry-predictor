@@ -1,0 +1,148 @@
+"""All figures derive from source rows, fitted models or held-out predictions."""
+import numpy as np
+import plotly.graph_objects as go
+import plotly.express as px
+from .models import COLORS
+from .preprocessing import INPUTS, LABELS, TARGETS
+from .prediction import predict_masked
+
+
+def style(fig, title=None, height=360):
+    fig.update_layout(template='plotly_white',title=title,height=height,
+        font=dict(family='Arial, Helvetica, sans-serif',size=12,color='#20252B'),
+        margin=dict(l=55,r=24,t=42 if title else 24,b=52),
+        paper_bgcolor='#FFFFFF',plot_bgcolor='#FFFFFF',
+        legend=dict(orientation='h',y=1.02,yanchor='bottom',x=0,font_size=11),
+        colorway=list(COLORS.values()),hoverlabel=dict(font_size=12))
+    fig.update_xaxes(gridcolor='#E9EBED',zerolinecolor='#D0D3D7',
+                     tickfont_size=11,title_font_size=12,automargin=True)
+    fig.update_yaxes(gridcolor='#E9EBED',zerolinecolor='#D0D3D7',
+                     tickfont_size=11,title_font_size=12,automargin=True)
+    return fig
+
+
+def cross_section(height, width, depth):
+    if min(height, width, depth) <= 0:
+        raise ValueError('Positive geometry required for a cross-section.')
+    x = np.linspace(-width/2, width/2, 200)
+    top = height * np.sqrt(np.maximum(0, 1-(2*x/width)**2))
+    bottom = -depth * np.sqrt(np.maximum(0, 1-(2*x/width)**2))
+    fig = go.Figure()
+    left, right, base = -width*.85, width*.85, -max(width*.25, depth*1.7)
+    fig.add_trace(go.Scatter(x=[left,right,right,left,left], y=[0,0,base,base,0],
+        fill='toself', fillcolor='#E7E9EB', line_color='#A3A9AE', name='Substrate', hoverinfo='skip'))
+    for y, name, color in [(top, 'Deposited track', '#66899F'), (bottom, 'Fusion / penetration', '#B48B56')]:
+        fig.add_trace(go.Scatter(x=np.r_[x, x[::-1]], y=np.r_[y, np.zeros(len(x))],
+            fill='toself', fillcolor=color, line_color=color, name=name,
+            hovertemplate='x %{x:.3f} mm<br>z %{y:.3f} mm<extra>'+name+'</extra>'))
+    dims = [(-width/2,height+width*.12,width/2,height+width*.12,f'Width {width:.4f} mm'),
+            (width*.66,0,width*.66,height,f'Height<br>{height:.4f} mm'),
+            (-width*.66,-depth,-width*.66,0,f'Penetration<br>{depth:.4f} mm')]
+    for x0,y0,x1,y1,label in dims:
+        fig.add_annotation(x=x1,y=y1,ax=x0,ay=y0,xref='x',yref='y',axref='x',ayref='y',
+            showarrow=True,arrowhead=2,startarrowhead=2,arrowside='end+start',arrowcolor='#20252B')
+        fig.add_annotation(x=(x0+x1)/2,y=(y0+y1)/2,text=label,showarrow=False,
+                           yshift=13 if y0==y1 else (0 if x0>0 else -25), xshift=20 if x0==x1 and x0>0 else 0,
+                           bgcolor='rgba(255,255,255,0.85)',font_size=11)
+    fig.update_xaxes(title='Transverse position (mm)', range=[-width*1.25,width*1.25])
+    fig.update_yaxes(title='Vertical position (mm)', scaleanchor='x', scaleratio=1,
+                     range=[base*1.3,height+width*.3])
+    fig.add_trace(go.Scatter(x=[left,right],y=[0,0],mode='lines',line=dict(color='#626970',width=1,dash='dash'),name='Original surface',hoverinfo='skip'))
+    style(fig,None,345)
+    fig.update_layout(legend=dict(font_size=10),margin=dict(l=48,r=15,t=32,b=42))
+    return fig
+
+
+def metric_bars(metrics, output, metric='r2'):
+    fig = go.Figure()
+    for approach, pattern in [('A',''),('B','/')]:
+        d = metrics[(metrics.output==output)&(metrics.approach==approach)].set_index('model').loc[list(COLORS)].reset_index()
+        fig.add_trace(go.Bar(x=d.model,y=d[metric],name=approach+' · '+('Original' if approach=='A' else 'Engineered'),
+            offsetgroup=approach,marker=dict(color=[COLORS[n] for n in d.model],pattern_shape=pattern),
+            hovertemplate='%{x}<br>'+approach+' · '+metric+': %{y:.5f}<extra></extra>'))
+    labels={'r2':'LOOCV R²','mae_mm':'MAE (mm)','rmse_mm':'RMSE (mm)'}
+    fig.update_layout(barmode='group',bargap=.22,bargroupgap=.08)
+    fig.update_xaxes(title=None,tickmode='array',tickvals=list(COLORS),
+        ticktext=['Linear','Poly (2)','Forest','SVR','GPR','XGBoost'],tickangle=0,tickfont_size=10)
+    fig.update_yaxes(title=labels[metric])
+    style(fig, {'r2':'LOOCV R² · A vs B', 'mae_mm':'LOOCV MAE · A vs B', 'rmse_mm':'LOOCV RMSE · A vs B'}[metric],400)
+    fig.update_layout(legend=dict(y=-.17,font_size=10),margin=dict(l=45,r=15,t=55,b=65))
+    return fig
+
+
+def diagnostics(predictions, output, approach, model=None):
+    d=predictions[(predictions.output==output)&(predictions.approach==approach)]
+    if model is not None:
+        d=d[d.model==model]
+    parity=px.scatter(d,x='reference_mm',y='predicted_mm',color='model',color_discrete_map=COLORS,
+        hover_data=['original_row'],labels={'reference_mm':'Reference (mm)','predicted_mm':'LOOCV prediction (mm)'})
+    lo=min(d.reference_mm.min(),d.predicted_mm.min()); hi=max(d.reference_mm.max(),d.predicted_mm.max())
+    parity.add_trace(go.Scatter(x=[lo,hi],y=[lo,hi],mode='lines',line=dict(color='#8794a3',dash='dash'),
+                               name='1:1',showlegend=False))
+    pad=(hi-lo)*.07 or .01
+    parity.update_xaxes(range=[lo-pad,hi+pad],constrain='domain')
+    parity.update_yaxes(scaleanchor='x',scaleratio=1,range=[lo-pad,hi+pad],constrain='domain')
+    residual=px.scatter(d,x='predicted_mm',y='residual_mm',color='model',color_discrete_map=COLORS,
+        hover_data=['original_row'],labels={'predicted_mm':'LOOCV prediction (mm)','residual_mm':'Reference − prediction (mm)'})
+    residual.add_hline(y=0,line_dash='dash',line_color='#8794a3')
+    parity.update_traces(marker_size=6,selector=dict(mode='markers'))
+    residual.update_traces(marker_size=6,selector=dict(mode='markers'))
+    if model is not None:
+        parity.update_layout(showlegend=False);residual.update_layout(showlegend=False)
+    return style(parity,None if model else 'LOOCV parity'),style(residual,None if model else 'LOOCV residuals')
+
+
+def response_figures(df, model, domain, output, x_name, y_name, fixed_value, resolution=35):
+    if x_name==y_name:
+        raise ValueError('Surface axes must differ.')
+    fixed=next(c for c in INPUTS if c not in (x_name,y_name))
+    x=np.linspace(df[x_name].min(),df[x_name].max(),resolution)
+    y=np.linspace(df[y_name].min(),df[y_name].max(),resolution)
+    xx,yy=np.meshgrid(x,y)
+    query=np.empty((xx.size,3))
+    for j,c in enumerate(INPUTS):
+        query[:,j] = xx.ravel() if c==x_name else yy.ravel() if c==y_name else fixed_value
+    zz=predict_masked(model,query,domain).reshape(xx.shape)
+    surface=go.Figure(go.Surface(x=xx,y=yy,z=zz,colorscale='Cividis',colorbar=dict(title=dict(text=output+' (mm)',side='right'),thickness=12,tickformat='.3f'),
+        name='Model slice',hovertemplate=f'{LABELS[x_name]}: %{{x:.2f}}<br>{LABELS[y_name]}: %{{y:.2f}}<br>{output}: %{{z:.4f}} mm<extra></extra>'))
+    # All source points retain their true measured/reconstructed z, with fixed input in hover.
+    surface.add_trace(go.Scatter3d(x=df[x_name],y=df[y_name],z=df[TARGETS[output]],mode='markers',
+        marker=dict(size=4,color='#94632D'),name='All supplied design points',customdata=df[[fixed,'original_row']],
+        hovertemplate='Source row %{customdata[1]}<br>Fixed input at point: %{customdata[0]}<br>Reference %{z:.4f} mm<extra></extra>'))
+    short={'power_W':'Power (W)','speed_mm_min':'V (mm/min)','feed_g_min':'F (g/min)'}
+    surface.update_layout(scene=dict(camera=dict(eye=dict(x=1.8,y=1.8,z=1.5)),domain=dict(x=[0,.94],y=[.12,1]),xaxis=dict(title=dict(text=short[x_name],font_size=11),tickfont_size=10),
+        yaxis=dict(title=dict(text=short[y_name],font_size=11),tickfont_size=10),
+        zaxis=dict(title=dict(text=f'{output} (mm)',font_size=11),tickfont_size=10)))
+    contour=go.Figure(go.Contour(x=x,y=y,z=zz,colorscale='Cividis',colorbar=dict(title=dict(text=output+' (mm)',side='right'),thickness=12,tickformat='.3f'),connectgaps=False,
+                                 contours=dict(showlabels=True)))
+    on_slice=np.isclose(df[fixed],fixed_value,atol=1e-6)
+    contour.add_trace(go.Scatter(x=df.loc[on_slice,x_name],y=df.loc[on_slice,y_name],mode='markers',
+        marker=dict(color='#94632D',size=7,line=dict(color='white',width=1)),name='Source points on slice'))
+    contour.update_xaxes(title=LABELS[x_name]); contour.update_yaxes(title=LABELS[y_name])
+    for axis in ['xaxis','yaxis','zaxis']:
+        surface.layout.scene[axis].update(backgroundcolor='white',gridcolor='#E9EBED',showbackground=False)
+    surface.update_layout(showlegend=False);contour.update_layout(showlegend=False)
+    return style(surface,None,390),style(contour,None,390)
+
+
+def sensitivity_figure(df, model, domain, axis, point, uncertainty=False):
+    q=np.tile(np.asarray(point,float),(100,1))
+    j=INPUTS.index(axis)
+    q[:,j]=np.linspace(df[axis].min(),df[axis].max(),100)
+    fig=go.Figure()
+    if uncertainty:
+        mu,sd=predict_masked(model,q,domain,True)
+        fig.add_trace(go.Scatter(x=np.r_[q[:,j],q[::-1,j]],y=np.r_[mu-1.96*sd,(mu+1.96*sd)[::-1]],
+            fill='toself',fillcolor='rgba(36,92,131,0.14)',line_color='rgba(0,0,0,0)',
+            name='GPR ±1.96σ',hoverinfo='skip'))
+    else:
+        mu=predict_masked(model,q,domain)
+    fig.add_trace(go.Scatter(x=q[:,j],y=mu,mode='lines',name='Prediction',line_color='#245C83'))
+    fig.update_xaxes(title=LABELS[axis]);fig.update_yaxes(title='Geometry (mm)')
+    return style(fig,None)
+
+
+def correlation_figure(df):
+    d=df[INPUTS+list(TARGETS.values())].rename(columns={**LABELS,**{v:k+' (mm)' for k,v in TARGETS.items()}})
+    fig=px.imshow(d.corr(),zmin=-1,zmax=1,color_continuous_scale='RdBu_r',text_auto='.2f',aspect='auto')
+    return style(fig,None,420)

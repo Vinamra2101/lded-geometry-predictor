@@ -1,0 +1,108 @@
+{
+  "screenshots": [
+    "predictor-1440x900.png",
+    "evaluation-1440x900.png",
+    "analysis-1440x900.png",
+    "dataset-1440x900.png",
+    "predictor-1920x1080.png",
+    "evaluation-1920x1080.png",
+    "analysis-1920x1080.png",
+    "dataset-1920x1080.png",
+    "predictor-1280x800.png",
+    "evaluation-1280x800.png",
+    "analysis-1280x800.png",
+    "dataset-1280x800.png",
+    "predictor-390x844.png",
+    "predictor-mobile-detail.png",
+    "evaluation-390x844.png",
+    "evaluation-mobile-detail.png",
+    "analysis-390x844.png",
+    "analysis-mobile-detail.png",
+    "dataset-390x844.png",
+    "dataset-mobile-detail.png"
+  ],
+  "checks": [
+    "Displayed min/max/intermediate predictions match model APIs to four decimals",
+    "Domain blocking and reset",
+    "Slider and numeric input synchronization",
+    "Evaluation controls and all six process analysis sections",
+    "Dataset filtering and byte-identical CSV download",
+    "All pages at 1440\u00d7900, 1920\u00d71080, 1280\u00d7800 and 390\u00d7844; no workspace overflow",
+    "SVG figure export downloaded and inspected"
+  ],
+  "javascript_errors": [],
+  "rendered_typography": [
+    {
+      "text": "L-DED Geometry Predictor",
+      "font": "24px",
+      "color": "rgb(32, 37, 43)",
+      "opacity": "1"
+    },
+    {
+      "text": "150\u2013300 W",
+      "font": "12px",
+      "color": "rgb(98, 105, 112)",
+      "opacity": "1"
+    },
+    {
+      "text": "120\u2013240 mm/min",
+      "font": "12px",
+      "color": "rgb(98, 105, 112)",
+      "opacity": "1"
+    },
+    {
+      "text": "24\u201336 g/min",
+      "font": "12px",
+      "color": "rgb(98, 105, 112)",
+      "opacity": "1"
+    },
+    {
+      "text": "Sampled support only. No verified success/failure window.",
+      "font": "12px",
+      "color": "rgb(98, 105, 112)",
+      "opacity": "1"
+    },
+    {
+      "text": "0.2892",
+      "font": "30px",
+      "color": "rgb(32, 37, 43)",
+      "opacity": "1"
+    },
+    {
+      "text": "GPR \u00b7 B",
+      "font": "11px",
+      "color": "rgb(98, 105, 112)",
+      "opacity": "1"
+    },
+    {
+      "text": "1.5985",
+      "font": "30px",
+      "color": "rgb(32, 37, 43)",
+      "opacity": "1"
+    },
+    {
+      "text": "Linear Regression \u00b7 A",
+      "font": "11px",
+      "color": "rgb(98, 105, 112)",
+      "opacity": "1"
+    },
+    {
+      "text": "0.0850",
+      "font": "30px",
+      "color": "rgb(32, 37, 43)",
+      "opacity": "1"
+    },
+    {
+      "text": "Linear Regression \u00b7 B",
+      "font": "11px",
+      "color": "rgb(98, 105, 112)",
+      "opacity": "1"
+    },
+    {
+      "text": "Schematic cross-section \u00b7 equal horizontal/vertical mm scale \u00b7 elliptical profile assumed.",
+      "font": "12px",
+      "color": "rgb(98, 105, 112)",
+      "opacity": "1"
+    }
+  ]
+}

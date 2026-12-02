@@ -1,0 +1,16 @@
+{
+  "data_sha256": "1bd2ab8ed19257c3e3e6d1f230a91186565bc80272e4794ca9a24dabf6279e70",
+  "seed": 42,
+  "observations": 32,
+  "validation": "LeaveOneOut; pooled out-of-fold metrics; no hyperparameter tuning",
+  "selection": "minimum LOOCV RMSE across 12 candidates per output; tie-break MAE, approach, name",
+  "python": "3.14.6",
+  "packages": {
+    "numpy": "2.5.5",
+    "pandas": "3.1.2",
+    "scikit-learn": "1.9.1",
+    "xgboost": "3.4.1",
+    "streamlit": "1.68.0",
+    "plotly": "7.2.0"
+  }
+}
