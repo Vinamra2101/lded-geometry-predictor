@@ -250,9 +250,7 @@ def main():
         assert page.get_by_role('slider').count() == 0
         assert page.get_by_text('Filter parameter ranges', exact=True).count() == 0
         assert page.get_by_role('button', name='Download CSV').count() == 0
-        assert page.get_by_role(
-            'button', name='Data provenance and limitations'
-        ).count() == 0
+        assert page.locator('[role=tabpanel] button').count() == 0
         assert page.locator('[data-testid=stCaptionContainer]').count() == 0
         assert page.locator('.scientific-table th, .scientific-table td').evaluate_all(
             'cells => cells.every(cell => getComputedStyle(cell).textAlign === "center")'

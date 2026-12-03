@@ -44,8 +44,6 @@ Models were evaluated using process parameters. Model selection was based on the
 - Permutation importance
 - Correlation analysis
 
-## Technologies
+## Software
 
 Python · Scikit-learn · XGBoost · NumPy · Pandas · SciPy · Plotly · Streamlit
-
-[Data provenance and limitations](data/provenance.md)
