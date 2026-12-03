@@ -106,6 +106,12 @@ def main():
             ).count() == 0
 
         ready()
+        assert page.get_by_role(
+            'heading', name='L-DED Geometry Predictor — Ti6Al4V', exact=True
+        ).is_visible()
+        assert page.get_by_text(
+            'Grade 5 Titanium Alloy | Single-track deposition', exact=True
+        ).is_visible()
         graph_controls_hidden()
         values_match([250.0, 180.0, 30.0])
         assert page.get_by_role('slider').count() == 0
@@ -285,6 +291,10 @@ def main():
                 assert exceptions.count() == 0
                 header = capture.locator('.workspace-header').bounding_box()
                 assert header['y'] >= 0
+                for element in capture.locator('.workspace-header > *').all():
+                    bounds = element.bounding_box()
+                    assert bounds['x'] >= 0
+                    assert bounds['x'] + bounds['width'] <= width + 1
                 shell = capture.locator('.st-key-shell').bounding_box()
                 assert (
                     shell['x'] >= 0

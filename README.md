@@ -1,6 +1,6 @@
-# L-DED Geometry Predictor
+# L-DED Geometry Predictor — Ti6Al4V
 
-Prediction of Ti-6Al-4V single-track geometry in laser directed energy deposition using machine learning.
+Machine learning-based prediction of single-track height, width and penetration depth in powder-fed Laser Directed Energy Deposition (L-DED) of Ti6Al4V (Grade 5 titanium alloy).
 
 [**Open application**](https://lded-geometry-predictor.streamlit.app/)
 

@@ -34,7 +34,7 @@ from src.visualization import (
 )
 
 st.set_page_config(
-    page_title='L-DED Geometry Predictor',
+    page_title='L-DED Geometry Predictor — Ti6Al4V',
     layout='wide',
     initial_sidebar_state='collapsed',
 )
@@ -211,8 +211,10 @@ def dataset_page(df):
 
 with st.container(key='shell'):
     st.html(
-        '<header class="workspace-header"><h1>L-DED Geometry Predictor</h1>'
-        '<span class="material">Ti-6Al-4V | Single track</span></header>'
+        '<header class="workspace-header">'
+        '<h1>L-DED Geometry Predictor — Ti6Al4V</h1>'
+        '<span class="material">'
+        'Grade 5 Titanium Alloy | Single-track deposition</span></header>'
     )
     try:
         df = load_dataset()

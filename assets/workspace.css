@@ -274,12 +274,12 @@
 }
 @media (max-width: 760px) {
     .workspace-header {
-        flex-direction: row;
-        align-items: baseline;
-        gap: 8px;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0;
     }
     .workspace-header h1 {font-size: 17px;}
-    .workspace-header .material {font-size: 11px;}
+    .workspace-header .material {font-size: 11px; white-space: normal;}
 }
 
 .scientific-table {
