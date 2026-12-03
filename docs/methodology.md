@@ -25,13 +25,3 @@ Each of 32 leave-one-out folds trains on 31 rows and predicts the excluded row o
 Selection minimizes LOOCV RMSE across 12 candidates per output, with MAE, approach and model name as deterministic tie breaks. Selected-model scores reuse selection data and can be optimistic. They are not a nested estimate of the complete selection procedure. Boundary holdouts may lie outside a fold's training hull; the application separately guards new inputs using the full-source hull.
 
 Source estimates and R² calibration may have used information from the whole table. No downstream fold isolation can remove this inherited dependence. Related nearby settings also limit the independence implied by LOOCV. No physical accuracy, batch transfer or machine transfer is established by these results.
-
-## Analysis definitions
-
-GPR uncertainty is returned in original output units after inverse target scaling. The ±1.96σ band includes the fixed WhiteKernel noise component. It is conditional on the chosen kernel and estimated table; experimental coverage has not been calibrated.
-
-Permutation importance reports the increase in training MAE after each raw input is shuffled, using 20 repetitions and seed 42. It is in-sample exploratory attribution. Exact interventional SHAP uses all 32 rows as background and the Predictor point as its explained input. Contributions sum with the baseline to the fitted prediction. Shuffled or masked inputs can leave the sampled domain; neither method establishes causal effects.
-
-Response surfaces mask unsupported or nonpositive predictions. 3D markers retain each supplied row's target and third-input value; contour markers only show rows on the selected slice. The cross-section predicts only three dimensions. Its elliptical cap/fusion profiles, substrate depth and original surface drawing are schematic, with equal horizontal and vertical scales.
-
-Implementation references: [Scikit-learn pipeline leakage guidance](https://scikit-learn.org/stable/common_pitfalls), [GPR prediction API](https://scikit-learn.org/stable/modules/generated/sklearn.gaussian_process.GaussianProcessRegressor.html).
