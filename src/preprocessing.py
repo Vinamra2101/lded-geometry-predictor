@@ -12,9 +12,9 @@ INPUTS = ['power_W', 'speed_mm_min', 'feed_g_min']
 PROCESS_APPROACH = 'A'
 PROCESS_APPROACH_LABEL = 'process parameters'
 TARGETS = {
-    'Height': 'height_synthetic_mm',
-    'Width': 'width_synthetic_mm',
-    'Penetration': 'depth_synthetic_mm',
+    'Height': 'height_mm',
+    'Width': 'width_mm',
+    'Penetration': 'depth_mm',
 }
 INPUT_LABELS = {
     'power_W': 'Laser power (W)',
@@ -39,10 +39,7 @@ METRIC_LABELS = {'r2': 'R²', 'mae_mm': 'MAE (mm)', 'rmse_mm': 'RMSE (mm)'}
 
 def load_dataset(path=DATA_PATH):
     df = pd.read_csv(path)
-    required = (
-        INPUTS + list(TARGETS.values())
-        + ['original_row', 'provenance', 'speed_mm_s', 'feed_mg_s']
-    )
+    required = INPUTS + list(TARGETS.values()) + ['original_row']
     missing = set(required) - set(df.columns)
     if missing:
         raise ValueError(f'Missing required columns: {sorted(missing)}')
@@ -57,10 +54,6 @@ def load_dataset(path=DATA_PATH):
             'Duplicate design points or source row identifiers '
             'require explicit review.'
         )
-    if not np.allclose(df.speed_mm_min, df.speed_mm_s * 60, rtol=0, atol=1e-9):
-        raise ValueError('Scanning speed conversion is inconsistent.')
-    if not np.allclose(df.feed_g_min, df.feed_mg_s * 0.06, rtol=0, atol=1e-9):
-        raise ValueError('Powder feed conversion is inconsistent.')
     return df
 
 

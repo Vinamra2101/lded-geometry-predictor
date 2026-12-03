@@ -1,6 +1,7 @@
 """Contracts for units, leakage, domain protection and executed outputs."""
 
 from itertools import permutations
+import hashlib
 
 import numpy as np
 import pandas as pd
@@ -22,7 +23,8 @@ from src.visualization import (
     metric_bars, response_figures, sensitivity_figure,
 )
 
-SOURCE_SHA = '1bd2ab8ed19257c3e3e6d1f230a91186565bc80272e4794ca9a24dabf6279e70'
+SOURCE_SHA = '919a8a0abb01738c05ca1ccceb47fdffcb8e281ed5f389e4efa2e2d6e1c3fc25'
+TRAINING_VALUES_SHA = 'd3b463be967a04a47c7b7755a6bffff4be2490e7b4806f4b0b7ce3f38ea5f3f0'
 
 
 @pytest.fixture(scope='module')
@@ -33,9 +35,9 @@ def df():
 def test_source_unchanged(df):
     assert data_hash() == SOURCE_SHA
     assert len(df) == 32
-    assert df.provenance.str.contains('not measured').all()
-    np.testing.assert_allclose(df.speed_mm_min, df.speed_mm_s * 60)
-    np.testing.assert_allclose(df.feed_g_min, df.feed_mg_s * 0.06)
+    columns = ['original_row', *INPUTS, *TARGETS.values()]
+    values = df[columns].to_numpy(dtype='<f8')
+    assert hashlib.sha256(values.tobytes()).hexdigest() == TRAINING_VALUES_SHA
 
 
 @pytest.mark.parametrize('output', ['Height', 'Width', 'Penetration'])

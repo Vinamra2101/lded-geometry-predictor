@@ -262,8 +262,8 @@ def test_interactive_dashboard():
     assert headings == expected_columns and len(rows) == 32
     expected_rows = [
         [f'{row.power_W:.0f}', f'{row.speed_mm_min:.0f}',
-         f'{row.feed_g_min:.1f}', f'{row.height_synthetic_mm:.3f}',
-         f'{row.width_synthetic_mm:.3f}', f'{row.depth_synthetic_mm:.3f}']
+         f'{row.feed_g_min:.1f}', f'{row.height_mm:.3f}',
+         f'{row.width_mm:.3f}', f'{row.depth_mm:.3f}']
         for row in df.itertuples()
     ]
     assert rows == expected_rows
@@ -302,9 +302,9 @@ def test_modelling_csv_preserves_training_values():
         source[INPUTS + list(TARGETS.values())].to_numpy(),
     )
     assert (
-        exported['Height (mm)'].iloc[0] == source.height_synthetic_mm.iloc[0]
+        exported['Height (mm)'].iloc[0] == source.height_mm.iloc[0]
     )
     assert (
         exported['Height (mm)'].iloc[0]
-        != round(source.height_synthetic_mm.iloc[0], 3)
+        != round(source.height_mm.iloc[0], 3)
     )

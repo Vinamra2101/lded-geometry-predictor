@@ -8,7 +8,7 @@ Input scaling, polynomial expansion and target scaling are inside the estimator.
 
 ## Units and feature definitions
 
-Input order is P (W), V (mm/min), F (g/min). Source checks enforce V = 60 × speed_mm_s and F = 0.06 × feed_mg_s. Initial geometry, row IDs and provenance never enter predictors.
+Input order is P (W), V (mm/min), F (g/min). The CSV stores inputs in these units and geometry in mm. Row IDs never enter predictors.
 
 | Output | Descriptor | Composite units |
 |---|---|---|

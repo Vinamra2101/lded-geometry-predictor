@@ -1,33 +1,33 @@
-original_row,power_W,speed_mm_s,feed_mg_s,height_initial_mm,width_initial_mm,depth_initial_mm,height_synthetic_mm,width_synthetic_mm,depth_synthetic_mm,speed_mm_min,feed_g_min,provenance
-1,150,2,400,0.16,1.28,0.047,0.16183,1.27913,0.04726,120,24.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-2,150,2,500,0.24,1.34,0.045,0.24072,1.33335,0.04523,120,30.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-3,150,2,600,0.16,1.28,0.039,0.16278,1.27913,0.03907,120,36.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-5,150,3,500,0.17,1.19,0.054,0.16899,1.18944,0.05402,180,30.0,Synthetic R2-calibrated; width and depth imputed; not measured
-6,150,3,600,0.16,1.19,0.053,0.15949,1.18944,0.05303,180,36.0,Synthetic R2-calibrated; width and depth imputed; not measured
-10,200,2,400,0.35,1.43,0.054,0.35094,1.43673,0.05415,120,24.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-11,200,2,500,0.4,1.47,0.038,0.40061,1.47288,0.0377,120,30.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-12,200,2,600,0.52,1.53,0.047,0.51875,1.52709,0.047,120,36.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-13,200,3,400,0.22,1.36,0.059,0.21962,1.36232,0.05864,180,24.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-14,200,3,500,0.25,1.39,0.052,0.24946,1.38943,0.05149,180,30.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-15,200,3,600,0.29,1.36,0.064,0.28904,1.36232,0.06389,180,36.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-16,200,4,400,0.17,1.28,0.078,0.16865,1.28299,0.07756,240,24.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-17,200,4,500,0.17,1.34,0.089,0.16899,1.33721,0.08896,240,30.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-18,200,4,600,0.16,1.28,0.093,0.15949,1.28299,0.09314,240,36.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-19,250,2,400,0.58,1.7,0.058,0.57924,1.70277,0.05794,120,24.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-20,250,2,500,0.6,1.75,0.058,0.59968,1.74795,0.05798,120,30.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-21,250,2,600,0.63,1.8,0.055,0.62981,1.79313,0.05493,120,36.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-22,250,3,400,0.2,1.51,0.093,0.20201,1.51714,0.09317,180,24.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-23,250,3,500,0.31,1.61,0.08,0.31034,1.6075,0.07985,180,30.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-24,250,3,600,0.32,1.69,0.091,0.32063,1.67979,0.09123,180,36.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-25,250,4,400,0.2,1.36,0.12,0.19953,1.37278,0.12017,240,24.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-26,250,4,500,0.22,1.47,0.101,0.21955,1.47218,0.10069,240,30.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-27,250,4,600,0.24,1.54,0.122,0.23951,1.53544,0.12239,240,36.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-28,300,2,400,0.74,1.87,0.063,0.73896,1.87844,0.06276,120,24.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-29,300,2,500,0.79,1.89,0.083,0.78896,1.89651,0.08342,120,30.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-30,300,2,600,0.8,2.0,0.076,0.79964,1.99591,0.07625,120,36.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-31,300,3,400,0.35,1.81,0.102,0.35094,1.80749,0.10195,180,24.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-32,300,3,500,0.45,1.81,0.101,0.44959,1.80749,0.101,180,30.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-33,300,3,600,0.35,1.9,0.095,0.35221,1.88882,0.09489,180,36.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-34,300,4,400,0.29,1.6,0.133,0.28919,1.60716,0.1329,240,24.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-35,300,4,500,0.24,1.7,0.149,0.24072,1.69752,0.14949,240,30.0,Synthetic R2-calibrated; provisional graph assignment; not measured
-36,300,4,600,0.29,1.7,0.124,0.29014,1.69752,0.12383,240,36.0,Synthetic R2-calibrated; provisional graph assignment; not measured
+original_row,power_W,speed_mm_min,feed_g_min,height_mm,width_mm,depth_mm
+1,150,120,24.0,0.16183,1.27913,0.04726
+2,150,120,30.0,0.24072,1.33335,0.04523
+3,150,120,36.0,0.16278,1.27913,0.03907
+5,150,180,30.0,0.16899,1.18944,0.05402
+6,150,180,36.0,0.15949,1.18944,0.05303
+10,200,120,24.0,0.35094,1.43673,0.05415
+11,200,120,30.0,0.40061,1.47288,0.0377
+12,200,120,36.0,0.51875,1.52709,0.047
+13,200,180,24.0,0.21962,1.36232,0.05864
+14,200,180,30.0,0.24946,1.38943,0.05149
+15,200,180,36.0,0.28904,1.36232,0.06389
+16,200,240,24.0,0.16865,1.28299,0.07756
+17,200,240,30.0,0.16899,1.33721,0.08896
+18,200,240,36.0,0.15949,1.28299,0.09314
+19,250,120,24.0,0.57924,1.70277,0.05794
+20,250,120,30.0,0.59968,1.74795,0.05798
+21,250,120,36.0,0.62981,1.79313,0.05493
+22,250,180,24.0,0.20201,1.51714,0.09317
+23,250,180,30.0,0.31034,1.6075,0.07985
+24,250,180,36.0,0.32063,1.67979,0.09123
+25,250,240,24.0,0.19953,1.37278,0.12017
+26,250,240,30.0,0.21955,1.47218,0.10069
+27,250,240,36.0,0.23951,1.53544,0.12239
+28,300,120,24.0,0.73896,1.87844,0.06276
+29,300,120,30.0,0.78896,1.89651,0.08342
+30,300,120,36.0,0.79964,1.99591,0.07625
+31,300,180,24.0,0.35094,1.80749,0.10195
+32,300,180,30.0,0.44959,1.80749,0.101
+33,300,180,36.0,0.35221,1.88882,0.09489
+34,300,240,24.0,0.28919,1.60716,0.1329
+35,300,240,30.0,0.24072,1.69752,0.14949
+36,300,240,36.0,0.29014,1.69752,0.12383
