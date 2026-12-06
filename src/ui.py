@@ -1,5 +1,3 @@
-"""Presentation helpers; no model or data transformations."""
-
 from html import escape
 
 import pandas as pd
