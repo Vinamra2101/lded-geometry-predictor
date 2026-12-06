@@ -1,5 +1,3 @@
-"""Exploratory attribution, explicitly separate from validation metrics."""
-
 import numpy as np
 import pandas as pd
 from sklearn.inspection import permutation_importance
