@@ -1,5 +1,3 @@
-"""Output-specific empirical descriptors, always W, mm/min, g/min."""
-
 import numpy as np
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.utils.validation import check_array, check_is_fitted
