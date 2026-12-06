@@ -10,17 +10,17 @@ Input scaling, polynomial expansion and target scaling are inside the estimator.
 
 Input order is P (W), V (mm/min), F (g/min). The CSV stores inputs in these units and geometry in mm. Row IDs never enter predictors.
 
-The three inputs are laser power, scan speed and powder feed rate, retained in that order for every output. Approach A is the retained internal identifier; engineered descriptors are no longer evaluated. Substituting mm/s or mg/s changes the numeric convention and is not done here. Model outputs and prediction standard deviations are converted back to mm.
+All models use laser power, scan speed and powder feed rate in the stated units and order. Model outputs and prediction standard deviations are expressed in mm.
 
 ## Validation and selection
 
 Each of 32 leave-one-out folds trains on 31 rows and predicts the excluded row once. All learned transformations fit only training rows. R², MAE and RMSE pool the 32 held-out predictions; single-row test-fold R² is not averaged. Across six models and three outputs there are 576 held-out predictions and 18 full-data fits for the application.
 
-Selection minimizes LOOCV RMSE across all six models per output, with MAE and model name as deterministic tie breaks (the approach identifier is constant). Selected-model scores reuse selection data and can be optimistic. They are not a nested estimate of the complete selection procedure. Boundary holdouts may lie outside a fold's training hull; the application separately guards new inputs using the full-source hull.
+For each output, model selection minimizes LOOCV RMSE across the six regression models, with MAE and model name used to resolve ties. Selected-model scores reuse selection data and can be optimistic. They are not a nested estimate of the complete selection procedure. Boundary holdouts may lie outside a fold's training hull; the application separately guards new inputs using the full-source hull.
 
 `results/` records the held-out predictions, metrics, dataset checksum and execution versions. `python train.py` regenerates these results and the existing README performance table. The application verifies the dataset checksum and reports the same saved evaluation while refitting estimators for prediction. Floating-point differences between platforms can change tied Random Forest splits despite a fixed seed; a fresh evaluation can therefore differ slightly from the archived run.
 
-All 32 supplied rows are synthetic, reconstructed and R²-calibrated, not independently measured experiments. Historical source annotations identify imputed width/depth at original row IDs 5 and 6 and provisional graph assignments elsewhere. No source publication, DOI, original experimental measurements or reconstruction code was supplied. Scores describe agreement with this supplied table, not experimental predictive accuracy.
+The dataset comprises 32 synthetic, reconstructed and R²-calibrated observations rather than independently measured experimental data. Width and penetration depth are imputed at original row IDs 5 and 6; the remaining observations have provisional graph assignments. The original publication, DOI and experimental measurements have not been verified, and reconstruction code is unavailable. Model scores quantify agreement with the reconstructed dataset, not experimental predictive accuracy.
 
 Source estimates and R² calibration may have used information from the whole table. No downstream fold isolation can remove this inherited dependence. Related nearby settings also limit the independence implied by LOOCV. No physical accuracy, batch transfer or machine transfer is established by these results.
 
