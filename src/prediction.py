@@ -1,5 +1,3 @@
-"""Domain-aware predictions, separate from internal model analysis."""
-
 import numpy as np
 from scipy.spatial import Delaunay
 
