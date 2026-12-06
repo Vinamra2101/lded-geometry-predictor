@@ -1,5 +1,3 @@
-"""Strict schema checks; the source table is never cleaned or overwritten."""
-
 import hashlib
 from pathlib import Path
 
