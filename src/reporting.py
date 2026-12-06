@@ -1,5 +1,3 @@
-"""Refresh README performance tables from executed metrics, never constants."""
-
 from .models import MODEL_NAMES
 from .prediction import best_rows
 from .preprocessing import ROOT
