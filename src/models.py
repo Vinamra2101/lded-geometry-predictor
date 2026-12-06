@@ -1,5 +1,3 @@
-"""Predeclared settings. No data-driven hyperparameter tuning."""
-
 from sklearn.compose import TransformedTargetRegressor
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.gaussian_process import GaussianProcessRegressor
