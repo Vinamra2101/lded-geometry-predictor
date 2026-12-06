@@ -24,7 +24,7 @@ Machine learning-based prediction of single-track height, width and penetration 
 
 Leave-one-out cross-validation across 32 observations. These are exploratory modelling results, not independent experimental validation.
 
-The dataset comprises synthetic, reconstructed and R²-calibrated observations rather than independently measured experimental data. The original publication, DOI and measurement table have not been verified. Data provenance and limitations are described in the [methodology](docs/methodology.md).
+The dataset comprises synthetic, reconstructed and R²-calibrated observations rather than independently measured experimental data. The original publication, DOI and measurement table have not been verified. Width and penetration depth were imputed for two observations.
 
 ## Methodology
 
