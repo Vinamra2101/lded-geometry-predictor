@@ -1,5 +1,3 @@
-"""Pooled out-of-fold metrics; each held-out row is predicted exactly once."""
-
 import importlib.metadata
 import json
 import platform
