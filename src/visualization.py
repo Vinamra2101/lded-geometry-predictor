@@ -176,7 +176,6 @@ def metric_bars(metrics, output, metric='r2'):
     precision = '.4f' if metric == 'r2' else '.3f'
     for approach, name, color in [
         ('A', 'Raw inputs', '#0000FF'),
-        ('B', 'Engineered features', '#D62728'),
     ]:
         selected = metrics[
             (metrics.output == output) & (metrics.approach == approach)

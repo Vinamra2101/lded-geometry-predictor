@@ -10,7 +10,9 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import LeaveOneOut
 
 from .models import MODEL_NAMES, SEED, make_model
-from .preprocessing import INPUTS, ROOT, TARGETS, data_hash, load_dataset
+from .preprocessing import (
+    INPUTS, PROCESS_APPROACH, ROOT, TARGETS, data_hash, load_dataset,
+)
 
 
 def score(reference, predicted):
@@ -33,7 +35,7 @@ def evaluate(df, progress=None):
     inputs = df[INPUTS].to_numpy(float)
     metrics, predictions = [], []
     fitted = {}
-    for approach in ('A', 'B'):
+    for approach in (PROCESS_APPROACH,):
         for output, target in TARGETS.items():
             reference = df[target].to_numpy(float)
             for name in MODEL_NAMES:
@@ -82,7 +84,7 @@ def save_results(metrics, predictions, output_dir=ROOT / 'results'):
             'LeaveOneOut; pooled out-of-fold metrics; no hyperparameter tuning'
         ),
         'selection': (
-            'minimum LOOCV RMSE across 12 candidates per output; '
+            'minimum LOOCV RMSE across six process-parameter models per output; '
             'tie-break MAE, approach, name'
         ),
         'python': platform.python_version(),
@@ -97,3 +99,17 @@ def save_results(metrics, predictions, output_dir=ROOT / 'results'):
     (output_dir / 'run_metadata.json').write_text(
         json.dumps(metadata, indent=2) + '\n'
     )
+
+
+def load_results(output_dir=ROOT / 'results'):
+    """Use the archived held-out results consistently across platforms."""
+    output_dir = Path(output_dir)
+    metadata = json.loads((output_dir / 'run_metadata.json').read_text())
+    if metadata['data_sha256'] != data_hash():
+        raise ValueError('Saved evaluation does not match the dataset.')
+    metrics = pd.read_csv(output_dir / 'model_metrics.csv')
+    predictions = pd.read_csv(output_dir / 'predictions.csv')
+    if (set(metrics.approach) != {PROCESS_APPROACH}
+            or set(predictions.approach) != {PROCESS_APPROACH}):
+        raise ValueError('Saved evaluation must use process parameters only.')
+    return metrics, predictions

@@ -3,7 +3,7 @@
 import streamlit as st
 
 from src.analysis import importance_table
-from src.evaluation import evaluate
+from src.evaluation import evaluate, load_results
 from src.models import MODEL_NAMES
 from src.prediction import DesignDomain, best_rows, predict_checked
 from src.preprocessing import (
@@ -44,7 +44,9 @@ st.html('<style>' + (ROOT / 'assets/workspace.css').read_text() + '</style>')
 @st.cache_resource(show_spinner='Fitting models and leave-one-out validation…')
 def training(signature):
     """Use the source hash in the cache key to invalidate stale fits."""
-    return evaluate(load_dataset())
+    metrics, oof = load_results()
+    _, _, models = evaluate(load_dataset())
+    return metrics, oof, models
 
 
 def predictor(df, metrics, models, domain):

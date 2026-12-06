@@ -5,7 +5,7 @@ import plotly.express as px
 from src.analysis import importance_table, shap_values
 from src.evaluation import evaluate, save_results
 from src.prediction import DesignDomain, best_rows, predict_checked
-from src.preprocessing import INPUTS, ROOT, TARGETS, load_dataset
+from src.preprocessing import INPUTS, PROCESS_APPROACH, ROOT, TARGETS, load_dataset
 from src.reporting import update_readme
 from src.visualization import (
     correlation_figure,
@@ -54,7 +54,7 @@ def main():
     for output in TARGETS:
         for metric in ['r2', 'mae_mm', 'rmse_mm']:
             save(metric_bars(metrics, output, metric), f'{output}_{metric}')
-        for approach in ['A', 'B']:
+        for approach in [PROCESS_APPROACH]:
             parity, residual = diagnostics(predictions, output, approach)
             save(parity, f'{output}_{approach}_parity')
             save(residual, f'{output}_{approach}_residual')

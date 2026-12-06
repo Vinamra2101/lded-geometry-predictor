@@ -24,6 +24,8 @@ Machine learning-based prediction of single-track height, width and penetration 
 
 Leave-one-out cross-validation across 32 observations. These are exploratory modelling results, not independent experimental validation.
 
+The supplied dataset contains synthetic, reconstructed and R²-calibrated values, not independently measured experimental observations. No source publication, DOI or original measurement table was supplied; available provenance and limitations are described in [methodology](docs/methodology.md).
+
 ## Methodology
 
 - Linear Regression
@@ -33,7 +35,7 @@ Leave-one-out cross-validation across 32 observations. These are exploratory mod
 - Gaussian Process Regression
 - XGBoost
 
-Models were evaluated using process parameters. Model selection was based on the lowest cross-validation RMSE.
+Models use only the three original process parameters. Each output selects the lowest leave-one-out cross-validation RMSE among all six models. The application and this table report the saved held-out results; fixed estimator settings are unchanged.
 
 ## Process analysis
 

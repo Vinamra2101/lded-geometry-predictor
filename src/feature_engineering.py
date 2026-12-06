@@ -18,7 +18,7 @@ class ProcessFeatures(TransformerMixin, BaseEstimator):
         if X.shape[1] != 3 or np.any(X <= 0):
             raise ValueError('Expected positive P (W), V (mm/min), F (g/min).')
         if (
-            self.approach not in ('A', 'B')
+            self.approach != 'A'
             or self.output not in ('Height', 'Width', 'Penetration')
         ):
             raise ValueError('Unknown approach or output.')
@@ -27,12 +27,4 @@ class ProcessFeatures(TransformerMixin, BaseEstimator):
     def transform(self, X):
         check_is_fitted(self, 'n_features_in_')
         X = self._validate(X)
-        if self.approach == 'A':
-            return X.copy()
-        power, speed, feed_rate = X.T
-        values = {
-            'Height': power / speed * feed_rate**0.25,
-            'Width': power / speed**(1 / 3),
-            'Penetration': power * speed * feed_rate**(-0.125),
-        }
-        return values[self.output].reshape(-1, 1)
+        return X.copy()

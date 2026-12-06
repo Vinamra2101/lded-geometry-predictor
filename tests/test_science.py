@@ -2,6 +2,7 @@
 
 from itertools import permutations
 import hashlib
+import json
 
 import numpy as np
 import pandas as pd
@@ -10,13 +11,14 @@ from sklearn.base import clone
 from sklearn.model_selection import LeaveOneOut, cross_val_predict
 
 from src.analysis import shap_values
-from src.evaluation import score
+from src.evaluation import evaluate, load_results, score
 from src.feature_engineering import ProcessFeatures
 from src.models import MODEL_NAMES, make_model
 from src.prediction import (
     DesignDomain, best_rows, predict_checked, predict_masked,
 )
 from src.preprocessing import INPUTS, ROOT, TARGETS, data_hash, load_dataset
+from src.reporting import performance_markdown, update_readme
 from src.ui import PLOT_CONFIG
 from src.visualization import (
     PARULA, correlation_figure, cross_section, diagnostics,
@@ -41,27 +43,24 @@ def test_source_unchanged(df):
 
 
 @pytest.mark.parametrize('output', ['Height', 'Width', 'Penetration'])
-def test_descriptor_units(output):
+def test_original_process_parameters(output):
     p, v, f = (200.0, 180.0, 30.0)
-    expected = {
-        'Height': p / v * f ** 0.25,
-        'Width': p / v ** (1 / 3),
-        'Penetration': p * v * f ** (-0.125),
-    }
-    value = ProcessFeatures('B', output).fit_transform([[p, v, f]])
-    np.testing.assert_allclose(value, [[expected[output]]])
-    assert (
-        ProcessFeatures('A', output).fit_transform([[p, v, f]]).shape
-        == (1, 3)
-    )
+    inputs = np.array([[p, v, f]])
+    value = ProcessFeatures('A', output).fit_transform(inputs)
+    np.testing.assert_array_equal(value, inputs)
+    assert not np.shares_memory(value, inputs)
+    with pytest.raises(ValueError, match='Unknown approach'):
+        ProcessFeatures('B', output).fit_transform(inputs)
+    with pytest.raises(ValueError, match='positive'):
+        ProcessFeatures('A', output).fit_transform([[p, 0, f]])
 
 
 @pytest.mark.parametrize('name', MODEL_NAMES)
-@pytest.mark.parametrize('approach', ['A', 'B'])
-def test_fold_local_preprocessing(df, name, approach):
+@pytest.mark.parametrize('output', list(TARGETS))
+def test_fold_local_preprocessing(df, name, output):
     X = df[INPUTS].to_numpy()
-    y = df[TARGETS['Height']].to_numpy()
-    fit = make_model(name, approach, 'Height').fit(X[:-1], y[:-1])
+    y = df[TARGETS[output]].to_numpy()
+    fit = make_model(name, 'A', output).fit(X[:-1], y[:-1])
     np.testing.assert_allclose(fit.transformer_.mean_, [y[:-1].mean()])
     pipe = fit.regressor_
     transformed = pipe[:-2].transform(X[:-1])
@@ -105,7 +104,10 @@ def test_domain_and_nonphysical(df):
 def test_saved_oof_metrics(df):
     m = pd.read_csv(ROOT / 'results/model_metrics.csv')
     p = pd.read_csv(ROOT / 'results/predictions.csv')
-    assert len(m) == 36 and len(p) == 36 * len(df)
+    assert len(m) == 18 and len(p) == 18 * len(df)
+    assert set(m.approach) == set(p.approach) == {'A'}
+    for output in TARGETS:
+        assert set(m[m.output == output].model) == set(MODEL_NAMES)
     for (a, o, n), rows in p.groupby(['approach', 'output', 'model']):
         assert rows.original_row.is_unique and len(rows) == len(df)
         expected = df.set_index('original_row').loc[
@@ -119,11 +121,11 @@ def test_saved_oof_metrics(df):
             assert actual[key] == pytest.approx(value)
     # Independently reproduce one saved series through sklearn.
     row = p[
-        (p.approach == 'B') & (p.output == 'Width')
+        (p.approach == 'A') & (p.output == 'Width')
         & (p.model == 'Linear Regression')
     ]
     pred = cross_val_predict(
-        make_model('Linear Regression', 'B', 'Width'),
+        make_model('Linear Regression', 'A', 'Width'),
         df[INPUTS].to_numpy(),
         df[TARGETS['Width']].to_numpy(),
         cv=LeaveOneOut(),
@@ -131,6 +133,60 @@ def test_saved_oof_metrics(df):
     np.testing.assert_allclose(row.predicted_mm, pred)
     for _, winner in best_rows(m).iterrows():
         assert winner.rmse_mm == m[m.output == winner.output].rmse_mm.min()
+
+
+def test_evaluation_reproduces_all_raw_model_series(df):
+    metrics, predictions, models = evaluate(df)
+    assert len(metrics) == len(models) == 18
+    assert len(predictions) == 18 * len(df)
+    assert set(metrics.approach) == set(predictions.approach) == {'A'}
+    for output, target in TARGETS.items():
+        for name in MODEL_NAMES:
+            expected = cross_val_predict(
+                make_model(name, 'A', output), df[INPUTS].to_numpy(),
+                df[target].to_numpy(), cv=LeaveOneOut(),
+            )
+            rows = predictions[
+                (predictions.output == output) & (predictions.model == name)
+            ]
+            np.testing.assert_allclose(rows.predicted_mm, expected)
+            actual = metrics[
+                (metrics.output == output) & (metrics.model == name)
+            ].iloc[0]
+            for key, value in score(df[target], expected).items():
+                assert actual[key] == pytest.approx(value)
+            assert models[('A', output, name)].n_features_in_ == 3
+    for _, winner in best_rows(metrics).iterrows():
+        assert winner.rmse_mm == metrics[
+            metrics.output == winner.output
+        ].rmse_mm.min()
+
+
+def test_saved_results_and_readme_consistency(tmp_path, monkeypatch):
+    metrics, predictions = load_results()
+    pd.testing.assert_frame_equal(
+        metrics, pd.read_csv(ROOT / 'results/model_metrics.csv')
+    )
+    pd.testing.assert_frame_equal(
+        predictions, pd.read_csv(ROOT / 'results/predictions.csv')
+    )
+    content = (ROOT / 'README.md').read_text()
+    assert performance_markdown(metrics) in content
+    (tmp_path / 'README.md').write_text(content)
+    monkeypatch.setattr('src.reporting.ROOT', tmp_path)
+    update_readme(metrics)
+    assert (tmp_path / 'README.md').read_text() == content
+    metadata = json.loads((ROOT / 'results/run_metadata.json').read_text())
+    metadata['data_sha256'] = 'stale'
+    (tmp_path / 'run_metadata.json').write_text(json.dumps(metadata))
+    with pytest.raises(ValueError, match='does not match'):
+        load_results(tmp_path)
+    metadata['data_sha256'] = data_hash()
+    (tmp_path / 'run_metadata.json').write_text(json.dumps(metadata))
+    metrics.assign(approach='B').to_csv(tmp_path / 'model_metrics.csv', index=False)
+    predictions.to_csv(tmp_path / 'predictions.csv', index=False)
+    with pytest.raises(ValueError, match='process parameters only'):
+        load_results(tmp_path)
 
 
 def test_geometry_and_dynamic_plots(df):
@@ -202,7 +258,7 @@ def test_geometry_and_dynamic_plots(df):
 
 
 @pytest.mark.parametrize('name', MODEL_NAMES)
-@pytest.mark.parametrize('approach', ['A', 'B'])
+@pytest.mark.parametrize('approach', ['A'])
 @pytest.mark.parametrize('output', list(TARGETS))
 def test_every_model_surface_and_sensitivity(df, name, approach, output):
     X = df[INPUTS].to_numpy()
@@ -237,8 +293,8 @@ def test_evaluation_figures_preserve_held_out_values():
     metrics = pd.read_csv(ROOT / 'results/model_metrics.csv')
     for output, approach, model in [
         ('Height', 'A', 'Linear Regression'),
-        ('Width', 'B', 'SVR'),
-        ('Penetration', 'B', 'GPR'),
+        ('Width', 'A', 'SVR'),
+        ('Penetration', 'A', 'GPR'),
     ]:
         expected = predictions[
             (predictions.output == output)
@@ -291,14 +347,14 @@ def test_evaluation_figures_preserve_held_out_values():
         figure = metric_bars(metrics, 'Height', metric)
         assert (
             [trace.name for trace in figure.data]
-            == ['Raw inputs', 'Engineered features']
+            == ['Raw inputs']
         )
         assert figure.layout.xaxis.title.text == 'Model'
         assert (
             figure.layout.yaxis.title.text == label
             and figure.layout.title.text is None
         )
-        for trace, approach in zip(figure.data, ['A', 'B']):
+        for trace, approach in zip(figure.data, ['A']):
             expected = metrics[
                 (metrics.output == 'Height') & (metrics.approach == approach)
             ].set_index(
@@ -438,7 +494,7 @@ def test_scientific_graph_styling(df):
     )
     metrics = pd.read_csv(ROOT / 'results/model_metrics.csv')
     bars = metric_bars(metrics, 'Height')
-    assert [t.marker.color for t in bars.data] == ['#0000FF', '#D62728']
+    assert [t.marker.color for t in bars.data] == ['#0000FF']
     assert all((t.marker.pattern.shape in (None, '') for t in bars.data))
     accuracy, residual = diagnostics(
         pd.read_csv(ROOT / 'results/predictions.csv'),
